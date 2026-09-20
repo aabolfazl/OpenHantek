@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QPointF>
+#include <cmath>
 
 #include "hantekdso/controlspecification.h"
 #include "hantekdso/enums.h"
@@ -35,8 +36,15 @@ struct DsoSettingsScopeHorizontal {
     double acquireInterval = 0.001; ///< Minimal time between captured frames
 #endif
     double samplerate = 1e6; ///< The samplerate of the oscilloscope in S
-    int dotsOnScreen = 0;
-    double calfreq = 1e3; ///< The frequency of the calibration output
+    double calfreq = 1e3;    ///< The frequency of the calibration output
+
+    /// \brief How many samples one screen width covers.
+    ///
+    /// Derived rather than stored: it used to be a field that only the scope
+    /// widget wrote, so removing that widget left it at 0 and divided the math
+    /// channel's filter by zero. Computing it from the two fields it depends on
+    /// means it cannot go stale or be left unset.
+    int dotsOnScreen() const { return int( ceil( samplerate * timebase * DIVS_TIME ) ); }
 };
 
 /// \brief Holds the settings for the trigger.

@@ -6,7 +6,6 @@
 #include <QSettings>
 
 #include "dsosettings.h"
-#include "dsowidget.h"
 #include "hantekdso/mathmodes.h"
 
 /// \brief Set the number of channels.
@@ -303,6 +302,8 @@ void DsoSettings::load() {
     }
     storeSettings->endGroup(); // color
     // Other view settings
+    view.reducedMotion = storeSettings->value( "reducedMotion", false ).toBool();
+    view.digitalPhosphorDepth = qBound( 2u, storeSettings->value( "digitalPhosphorDepth", 8 ).toUInt(), 99u );
     if ( storeSettings->contains( "histogram" ) )
         scope.histogram = storeSettings->value( "histogram" ).toBool();
     if ( storeSettings->contains( "digitalPhosphor" ) )
@@ -313,6 +314,8 @@ void DsoSettings::load() {
         view.printerColorImages = storeSettings->value( "printerColorImages" ).toBool();
     if ( storeSettings->contains( "zoom" ) )
         view.zoom = storeSettings->value( "zoom" ).toBool();
+    view.zoomStart = qBound( -5., storeSettings->value( "zoomStart", -1. ).toDouble(), 4.98 );
+    view.zoomEnd = qBound( view.zoomStart + .02, storeSettings->value( "zoomEnd", 1. ).toDouble(), 5. );
     if ( storeSettings->contains( "zoomHeightIndex" ) )
         view.zoomHeightIndex = storeSettings->value( "zoomHeightIndex" ).toInt();
     if ( storeSettings->contains( "zoomImage" ) )
@@ -479,11 +482,15 @@ void DsoSettings::save() {
     storeSettings->endGroup(); // color
 
     // Other view settings
+    storeSettings->setValue( "reducedMotion", view.reducedMotion );
     storeSettings->setValue( "histogram", scope.histogram );
     storeSettings->setValue( "digitalPhosphor", view.digitalPhosphor );
+    storeSettings->setValue( "digitalPhosphorDepth", view.digitalPhosphorDepth );
     storeSettings->setValue( "interpolation", view.interpolation );
     storeSettings->setValue( "printerColorImages", view.printerColorImages );
     storeSettings->setValue( "zoom", view.zoom );
+    storeSettings->setValue( "zoomStart", view.zoomStart );
+    storeSettings->setValue( "zoomEnd", view.zoomEnd );
     storeSettings->setValue( "zoomHeightIndex", view.zoomHeightIndex );
     storeSettings->setValue( "zoomImage", view.zoomImage );
     storeSettings->setValue( "exportScaleValue", view.exportScaleValue );

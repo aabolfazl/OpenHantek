@@ -34,7 +34,7 @@ QFile *ExporterCSV::getFile() {
     QFileDialog fileDialog( nullptr, tr( "Save CSV" ), QString(), tr( "Comma-Separated Values (*.csv)" ) );
     fileDialog.setFileMode( QFileDialog::AnyFile );
     fileDialog.setAcceptMode( QFileDialog::AcceptSave );
-    fileDialog.setOption( QFileDialog::DontUseNativeDialog );
+    fileDialog.setDefaultSuffix( "csv" );
     if ( fileDialog.exec() != QDialog::Accepted )
         return nullptr;
 
@@ -79,12 +79,12 @@ void ExporterCSV::fillData( QTextStream &csvStream, const ExporterData &dto, con
 
     for ( unsigned int row = 0; row < dto.getMaxRow(); ++row ) {
 
-        csvStream << QLocale().toString( dto.getTimeInterval() * row );
+        csvStream << QLocale().toString( dto.getTimeInterval() * row, 'g', 17 );
         for ( ChannelID channel = 0; channel < dto.getChannelsCount(); ++channel ) {
             if ( voltageData[ channel ] != nullptr ) {
                 csvStream << sep;
                 if ( row < voltageData[ channel ]->samples.size() ) {
-                    csvStream << QLocale().toString( voltageData[ channel ]->samples[ row ] );
+                    csvStream << QLocale().toString( voltageData[ channel ]->samples[ row ], 'g', 17 );
                 }
             }
         }
@@ -104,26 +104,22 @@ void ExporterCSV::fillData( QTextStream &csvStream, const ExporterData &dto, con
 }
 
 bool ExporterCSV::save() {
-    QFile *file = getFile();
-    if ( file == nullptr )
+    if ( !data )
         return false;
+    std::unique_ptr< QFile > file( getFile() );
+    return file && writeTo( file.get() );
+}
 
-    QTextStream csvStream( file );
-    csvStream.setRealNumberNotation( QTextStream::FixedNotation );
-    csvStream.setRealNumberPrecision( 10 );
-
-    ExporterData dto = ExporterData( data, registry->settings->scope );
-
-    // use semicolon as data separator if comma is already used as decimal separator - e.g. with german locale
+bool ExporterCSV::writeTo( QIODevice *device ) {
+    if ( !data || !device || !device->isWritable() )
+        return false;
+    QTextStream stream( device );
+    ExporterData dto( data, registry->settings->scope );
     const char *sep = QLocale().decimalPoint() == ',' ? ";" : ",";
-
-    fillHeaders( csvStream, dto, sep );
-    fillData( csvStream, dto, sep );
-
-    file->close();
-    delete file;
-
-    return true;
+    fillHeaders( stream, dto, sep );
+    fillData( stream, dto, sep );
+    stream.flush();
+    return stream.status() == QTextStream::Ok;
 }
 
 

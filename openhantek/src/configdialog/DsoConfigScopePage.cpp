@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "DsoConfigScopePage.h"
+#include "ui/instrumentwidgets.h"
 
 DsoConfigScopePage::DsoConfigScopePage( DsoSettings *settings, QWidget *parent ) : QWidget( parent ), settings( settings ) {
     // Initialize lists for comboboxes
@@ -9,14 +10,14 @@ DsoConfigScopePage::DsoConfigScopePage( DsoSettings *settings, QWidget *parent )
     QList< double > timebaseSteps = { 1.0, 2.0, 5.0, 10.0 };
 
     // Horizontal group
-    maxTimebaseLabel = new QLabel( tr( "Set slowest possible timebase" ) );
+    maxTimebaseLabel = new QLabel( tr( "Slowest timebase" ) );
     maxTimebaseSiSpinBox = new SiSpinBox( UNIT_SECONDS );
     maxTimebaseSiSpinBox->setSteps( timebaseSteps );
     maxTimebaseSiSpinBox->setMinimum( 0.1 );  // default 1000 ms/div (scopesettings.h)
     maxTimebaseSiSpinBox->setMaximum( 10.0 ); // possible steps: 100, 200, 500, 1000, 2000, 5000, 10000 ms
     maxTimebaseSiSpinBox->setValue( settings->scope.horizontal.maxTimebase );
 
-    acquireIntervalLabel = new QLabel( tr( "Minimal time between captured frames<br/>(Longer times reduce the CPU load)" ) );
+    acquireIntervalLabel = new QLabel( tr( "Minimum frame interval" ) );
     acquireIntervalSiSpinBox = new SiSpinBox( UNIT_SECONDS );
     acquireIntervalSiSpinBox->setSteps( timebaseSteps );
     acquireIntervalSiSpinBox->setMinimum( 1e-3 );   // minimal 1 ms holdOff
@@ -30,16 +31,16 @@ DsoConfigScopePage::DsoConfigScopePage( DsoSettings *settings, QWidget *parent )
     horizontalLayout->addWidget( maxTimebaseSiSpinBox, row, 1 );
     horizontalLayout->addWidget( acquireIntervalLabel, ++row, 0 );
     horizontalLayout->addWidget( acquireIntervalSiSpinBox, row, 1 );
-    horizontalGroup = new QGroupBox( tr( "Horizontal" ) );
+    horizontalGroup = new QGroupBox( tr( "Timing" ) );
     horizontalGroup->setLayout( horizontalLayout );
 
-    digitalPhosphorDepthLabel = new QLabel( tr( "Digital phosphor depth" ) );
+    digitalPhosphorDepthLabel = new QLabel( tr( "Persistence depth" ) );
     digitalPhosphorDepthSpinBox = new QSpinBox();
     digitalPhosphorDepthSpinBox->setMinimum( 2 );
     digitalPhosphorDepthSpinBox->setMaximum( 99 );
     digitalPhosphorDepthSpinBox->setValue( int( settings->view.digitalPhosphorDepth ) );
     interpolationLabel = new QLabel( tr( "Interpolation" ) );
-    interpolationComboBox = new QComboBox();
+    interpolationComboBox = new InstrumentComboBox();
     interpolationComboBox->addItems( interpolationStrings );
     interpolationComboBox->setCurrentIndex( settings->view.interpolation );
 
@@ -50,31 +51,33 @@ DsoConfigScopePage::DsoConfigScopePage( DsoSettings *settings, QWidget *parent )
     graphLayout->addWidget( interpolationLabel, ++row, 0 );
     graphLayout->addWidget( interpolationComboBox, row, 1 );
 
-    graphGroup = new QGroupBox( tr( "Graph" ) );
+    graphGroup = new QGroupBox( tr( "Trace display" ) );
     graphGroup->setLayout( graphLayout );
 
     // Zoom group
     zoomImageCheckBox = new QCheckBox( tr( "Export 1:1 zoomed screen in double height" ) );
     zoomImageCheckBox->setChecked( settings->view.zoomImage );
     zoomHeightLabel = new QLabel( tr( "Zoom area height factor" ) );
-    zoomHeightComboBox = new QComboBox();
+    zoomHeightComboBox = new InstrumentComboBox();
     zoomHeightComboBox->addItems( { "1", "2", "4", "8", "16" } );
     zoomHeightComboBox->setCurrentIndex( settings->view.zoomHeightIndex );
-    exportScaleLabel = new QLabel( tr( "Upscale exported images" ) );
+    exportScaleLabel = new QLabel( tr( "Image scale" ) );
     exportScaleSpinBox = new QSpinBox();
     exportScaleSpinBox->setMinimum( 1 );
     exportScaleSpinBox->setMaximum( 16 );
     exportScaleSpinBox->setValue( settings->view.exportScaleValue );
     zoomLayout = new QGridLayout();
     row = 0;
-    zoomLayout->addWidget( zoomHeightLabel, row, 0 );
-    zoomLayout->addWidget( zoomHeightComboBox, row, 1 );
-    ++row;
-    zoomLayout->addWidget( zoomImageCheckBox, row, 0 );
-    ++row;
+    // The vector workspace exports its visible viewport directly.
+    zoomHeightLabel->setParent( this );
+    zoomHeightLabel->hide();
+    zoomHeightComboBox->setParent( this );
+    zoomHeightComboBox->hide();
+    zoomImageCheckBox->setParent( this );
+    zoomImageCheckBox->hide();
     zoomLayout->addWidget( exportScaleLabel, row, 0 );
     zoomLayout->addWidget( exportScaleSpinBox, row, 1 );
-    zoomGroup = new QGroupBox( tr( "Zoom" ) );
+    zoomGroup = new QGroupBox( tr( "Image export" ) );
     zoomGroup->setLayout( zoomLayout );
 
     // Configuration group
@@ -83,17 +86,17 @@ DsoConfigScopePage::DsoConfigScopePage( DsoSettings *settings, QWidget *parent )
     defaultSettingsCheckBox = new QCheckBox( tr( "Apply default settings after next restart" ) );
     defaultSettingsCheckBox->setChecked( 0 == settings->configVersion );
     saveNowButton = new QPushButton( tr( "Save settings now" ) );
-    hasACmodificationCheckBox =
-        new QCheckBox( tr( "Scope has hardware modification for AC coupling (restart needed to apply the change)" ) );
+    hasACmodificationCheckBox = new QCheckBox( tr( "Hardware AC modification · requires restart" ) );
     hasACmodificationCheckBox->setChecked( settings->scope.hasACmodification );
-    toolTipVisibleCheckBox = new QCheckBox( tr( "Show tooltips for user interface (restart needed to apply the change)" ) );
+    toolTipVisibleCheckBox = new QCheckBox( tr( "Show tooltips · requires restart" ) );
     toolTipVisibleCheckBox->setChecked( settings->scope.toolTipVisible );
-    doNotTranslateCheckBox = new QCheckBox( tr( "Use the international interface (restart needed to apply the change)" ) );
+    doNotTranslateCheckBox = new QCheckBox( tr( "International interface · requires restart" ) );
     doNotTranslateCheckBox->setChecked( settings->scope.doNotTranslate );
     configurationLayout = new QGridLayout();
     row = 0;
     configurationLayout->addWidget( saveOnExitCheckBox, row, 0 );
-    configurationLayout->addWidget( saveNowButton, row, 1 );
+    saveNowButton->setParent( this );
+    saveNowButton->hide();
     configurationLayout->addWidget( defaultSettingsCheckBox, ++row, 0, 1, 2 );
     configurationLayout->addWidget( toolTipVisibleCheckBox, ++row, 0, 1, 2 );
     configurationLayout->addWidget( doNotTranslateCheckBox, ++row, 0, 1, 2 );
@@ -103,9 +106,12 @@ DsoConfigScopePage::DsoConfigScopePage( DsoSettings *settings, QWidget *parent )
         configurationLayout->addWidget( hasACmodificationCheckBox, ++row, 0, 1, 2 ); // show it
     }
     configurationGroup = new QGroupBox( tr( "Configuration" ) );
+    configurationGroup->setObjectName( "configurationGroup" );
     configurationGroup->setLayout( configurationLayout );
 
     mainLayout = new QVBoxLayout();
+    mainLayout->setContentsMargins( 0, 0, 0, 0 );
+    mainLayout->setSpacing( 16 );
     mainLayout->addWidget( horizontalGroup );
     mainLayout->addWidget( graphGroup );
     mainLayout->addWidget( zoomGroup );
@@ -113,7 +119,17 @@ DsoConfigScopePage::DsoConfigScopePage( DsoSettings *settings, QWidget *parent )
     mainLayout->addStretch( 1 );
 
     setLayout( mainLayout );
-    connect( saveNowButton, &QAbstractButton::clicked, [ settings ]() { settings->save(); } );
+    for ( auto *grid : { horizontalLayout, graphLayout, zoomLayout } ) {
+        grid->setColumnStretch( 0, 1 );
+        grid->setColumnMinimumWidth( 1, 160 );
+        grid->setVerticalSpacing( 12 );
+    }
+    maxTimebaseSiSpinBox->setAccessibleName( tr( "Slowest timebase" ) );
+    acquireIntervalSiSpinBox->setAccessibleName( tr( "Minimum frame interval" ) );
+    interpolationComboBox->setAccessibleName( tr( "Trace interpolation" ) );
+    digitalPhosphorDepthSpinBox->setAccessibleName( tr( "Persistence depth" ) );
+    exportScaleSpinBox->setSuffix( tr( " ×" ) );
+    exportScaleSpinBox->setAccessibleName( tr( "Image scale" ) );
 }
 
 /// \brief Saves the new settings.
@@ -126,8 +142,7 @@ void DsoConfigScopePage::saveSettings() {
     settings->view.interpolation = Dso::InterpolationMode( interpolationComboBox->currentIndex() );
     settings->view.digitalPhosphorDepth = unsigned( digitalPhosphorDepthSpinBox->value() );
     settings->alwaysSave = saveOnExitCheckBox->isChecked();
-    if ( defaultSettingsCheckBox->isChecked() )
-        settings->configVersion = 0;
+    settings->configVersion = defaultSettingsCheckBox->isChecked() ? 0 : CONFIG_VERSION;
     settings->view.zoomImage = zoomImageCheckBox->isChecked();
     settings->view.zoomHeightIndex = zoomHeightComboBox->currentIndex();
     settings->view.exportScaleValue = exportScaleSpinBox->value();

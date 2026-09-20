@@ -15,7 +15,7 @@
 const QString defaultFont = "Arial";
 const int defaultFontSize = 10;
 const int defaultFontWeight = QFont::Normal;
-const int defaultCondensed = 87; // SemiCondensed = 87%
+const int defaultCondensed = 100; // Native desktop type proportions
 
 ////////////////////////////////////////////////////////////////////////////////
 /// \struct DsoSettingsColorValues
@@ -43,6 +43,7 @@ struct DsoSettingsView {
                                      QColor( 0x00, 0x00, 0x00, 0xff ), QColor( 0x40, 0x40, 0x40, 0xff ),  // border, grid
                                      QColor( 0x40, 0x40, 0x40, 0xff ), QColor( 0x00, 0x00, 0x00, 0xff ),  // markers, text
                                      std::vector< QColor >(),          std::vector< QColor >() };         // spectrum, voltage
+    bool reducedMotion = false; ///< Disable layout transitions when requested
     bool antialiasing = true;                                         ///< Antialiasing for the graphs
     bool digitalPhosphor = false;                                     ///< true slowly fades out the previous graphs
     unsigned digitalPhosphorDepth = 8;                                ///< Number of channels shown at one time
@@ -51,6 +52,7 @@ struct DsoSettingsView {
     int zoomHeightIndex = 2;                                          ///< Zoom scope window height
     bool zoomImage = true;                                            ///< Export zoomed images with double height
     bool zoom = false;                                                ///< true if the magnified scope is enabled
+    double zoomStart = -1.0, zoomEnd = 1.0; ///< Viewport in divisions; independent of measurement cursors
     int exportScaleValue = 1;
     Qt::ToolBarArea cursorGridPosition = Qt::RightToolBarArea;
     bool cursorsVisible = false;

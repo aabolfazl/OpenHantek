@@ -1,56 +1,54 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-
 #pragma once
-
+#include "hantekprotocol/types.h"
+#include <QList>
+#include <QPainterPath>
+#include <QPointF>
 #include <QWidget>
 #include <memory>
-
-#include "hantekprotocol/types.h"
-
-class GlScope;
-class LevelSlider;
 class PPresult;
+class QPainter;
 struct DsoSettingsScope;
 struct DsoSettingsView;
 
-////////////////////////////////////////////////////////////////////////////////
-/// \brief The plot canvas: the GL scope with its handles arranged around it.
-///
-/// Trace offsets sit on the left, the trigger level on the right, the trigger
-/// position above and the two time markers below, as in the design. GlScope
-/// and LevelSlider are reused as components - this class owns only the
-/// arrangement and the handle bookkeeping.
+// One vector drawing path for the on-screen instrument and its SVG export.
+// Samples remain in volts/seconds, so changing ranges also works while stopped.
 class ScopeCanvas : public QWidget {
     Q_OBJECT
-
   public:
-    ScopeCanvas( DsoSettingsScope *scope, DsoSettingsView *view, QWidget *parent = nullptr );
-
-    GlScope *scopeView() const { return glScope; }
-
-    /// \brief Re-read gains and offsets after the settings changed.
+    ScopeCanvas( DsoSettingsScope *, DsoSettingsView *, QWidget *parent = nullptr );
     void refreshHandles();
-    /// \brief Show or hide a channel's offset handle.
-    void setChannelVisible( ChannelID channel, bool visible );
-
+    void setChannelVisible( ChannelID, bool );
+    void setViewMode( int );
+    void setGridVisible( bool );
+    void setTraceIntensity( int );
+    void setGridIntensity( int );
+    bool exportSvg( const QString &path );
+    std::shared_ptr< PPresult > data() const { return lastData; }
+    QRectF plotRect() const;
   public slots:
-    void showNew( std::shared_ptr< PPresult > analysedData );
-
+    void showNew( std::shared_ptr< PPresult > );
   signals:
-    void voltageOffsetChanged( ChannelID channel, double value );
-    void triggerPositionChanged( double value );
-    void triggerLevelChanged( ChannelID channel, double value );
+    void voltageOffsetChanged( ChannelID, double );
+    void triggerPositionChanged( double );
+    void triggerLevelChanged( ChannelID, double );
     void markersChanged();
 
-  private:
-    void adaptTriggerLevelRange( ChannelID channel );
+  protected:
+    void paintEvent( QPaintEvent * ) override;
+    void mousePressEvent( QMouseEvent * ) override;
+    void mouseMoveEvent( QMouseEvent * ) override;
+    void mouseReleaseEvent( QMouseEvent * ) override;
 
+  private:
+    void paintScope( QPainter & );
+    void moveHandle( QPointF );
     DsoSettingsScope *scope;
     DsoSettingsView *view;
-
-    GlScope *glScope = nullptr;
-    LevelSlider *offsetSlider = nullptr;
-    LevelSlider *triggerPositionSlider = nullptr;
-    LevelSlider *triggerLevelSlider = nullptr;
-    LevelSlider *markerSlider = nullptr;
+    std::shared_ptr< PPresult > lastData;
+    int mode = 0, dragging = -1, traceIntensity = 90, gridIntensity = 35;
+    bool gridVisible = true;
+    unsigned historyTag = ~0u;
+    QSize historySize;
+    QList< QList< QPainterPath > > trails;
 };

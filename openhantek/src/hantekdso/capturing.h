@@ -3,17 +3,20 @@
 #pragma once
 
 #include "hantekdsocontrol.h"
+#include <vector>
 
 class CapturingThread : public QThread {
     Q_OBJECT
 
   public:
     CapturingThread( HantekDsoControl *hdc );
-    void quitCapturing() { hdc->capturing = false; }
+    // No quitCapturing() here: it had no callers, and shutdown goes through
+    // QThread::requestInterruption(), which run() already checks.
 
   private:
     void run() override;
     void capture();
+    void fillWithChannelOffsets( std::vector< unsigned char > &buffer ) const;
     unsigned getRealSamples( ScopeDevice *device );
     unsigned getDemoSamples();
     void xferSamples();

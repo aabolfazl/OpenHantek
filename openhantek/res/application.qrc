@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file alias="switch_6022BL.png">images/switch_6022BL.png</file>
         <file>images/OpenHantek.svg</file>
+        <file>images/OpenHantek.png</file>
         <file>images/lighttheme/histogram.svg</file>
         <file>images/lighttheme/measure.svg</file>
         <file>images/lighttheme/pause.svg</file>
@@ -58,6 +59,7 @@
         <file alias="tick-dark.svg">style/tick-dark.svg</file>
     </qresource>
     <qresource prefix="/config">
+        <file alias="instrument-detail.png">images/config/instrument-detail.png</file>
         <file alias="spectrum.png">images/config/spectrum.png</file>
         <file alias="scope.png">images/config/scope.png</file>
         <file alias="colors.png">images/config/colors.png</file>

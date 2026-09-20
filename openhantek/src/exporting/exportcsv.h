@@ -18,6 +18,7 @@ class ExporterCSV : public ExporterInterface {
     Type type() override;
     bool samples( const std::shared_ptr< PPresult > newData ) override;
     bool save() override;
+    bool writeTo( QIODevice *device );
     float progress() override;
 
   private:

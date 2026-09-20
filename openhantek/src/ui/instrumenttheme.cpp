@@ -2,7 +2,9 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QPalette>
 #include <QRegularExpression>
+#include <QWidget>
 
 #include "instrumenttheme.h"
 
@@ -63,7 +65,7 @@ QColor InstrumentTheme::channel( unsigned index ) const {
     case 1:
         return blue;
     case 2:
-        return green;
+        return violet;
     default:
         return violet; // MATH and anything beyond the named channels
     }
@@ -84,17 +86,42 @@ bool applyInstrumentTheme( QApplication *app, bool darkTheme ) {
 
     const InstrumentTheme &t = currentTheme;
     const QList< QPair< QString, QColor > > colors = {
-        { "bg", t.bg },           { "panel", t.panel },   { "bar", t.bar },       { "raised", t.raised },
-        { "field", t.field },     { "line", t.line },     { "soft", t.soft },     { "ink", t.ink },
-        { "muted", t.muted },     { "faint", t.faint },   { "plotbar", t.plotbar }, { "plot", t.plot },
-        { "selection", t.selection }, { "focus", t.focus }, { "yellow", t.yellow }, { "blue", t.blue },
-        { "green", t.green },     { "violet", t.violet },
+        { "bg", t.bg },
+        { "panel", t.panel },
+        { "bar", t.bar },
+        { "raised", t.raised },
+        { "field", t.field },
+        { "line", t.line },
+        { "soft", t.soft },
+        { "ink", t.ink },
+        { "muted", t.muted },
+        { "faint", t.faint },
+        { "plotbar", t.plotbar },
+        { "plot", t.plot },
+        { "selection", t.selection },
+        { "focus", t.focus },
+        { "yellow", t.yellow },
+        { "blue", t.blue },
+        { "green", t.green },
+        { "violet", t.violet },
     };
     // "\\b" stops "@plot" from swallowing the front of "@plotbar".
     for ( const auto &c : colors )
         sheet.replace( QRegularExpression( "@" + c.first + "\\b" ), c.second.name() );
     sheet.replace( "@variant", darkTheme ? "dark" : "light" );
 
+    QPalette palette = app->palette();
+    palette.setColor( QPalette::Window, t.panel );
+    palette.setColor( QPalette::Base, t.field );
+    palette.setColor( QPalette::Button, t.raised );
+    palette.setColor( QPalette::Text, t.ink );
+    palette.setColor( QPalette::WindowText, t.ink );
+    palette.setColor( QPalette::ButtonText, t.ink );
+    palette.setColor( QPalette::Highlight, t.selection );
+    palette.setColor( QPalette::HighlightedText, t.ink );
+    app->setPalette( palette );
     app->setStyleSheet( sheet );
+    for ( QWidget *w : app->allWidgets() )
+        w->update();
     return true;
 }

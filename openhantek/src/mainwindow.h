@@ -17,7 +17,6 @@ class SpectrumGenerator;
 class HantekDsoControl;
 class DsoSettings;
 class ExporterRegistry;
-class DsoWidget;
 class HorizontalDock;
 class TriggerDock;
 class SpectrumDock;
@@ -56,8 +55,7 @@ class MainWindow : public QMainWindow {
     QLineEdit *commandEdit = nullptr;
     QString lastSaveAsDir = "";
 
-    // Central widgets
-    DsoWidget *dsoWidget;
+    // Central widget
     InstrumentShell *instrumentShell = nullptr;
 
     // Settings used for the whole program

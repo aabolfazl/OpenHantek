@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <QVariantAnimation>
 #include <QWidget>
 #include <memory>
 #include <vector>
@@ -30,6 +31,7 @@ class MeasurementPanel : public QWidget {
     void showNew( std::shared_ptr< PPresult > analysedData );
     /// \brief Grey out the row of a channel that has been switched off.
     void channelUsedChanged();
+    void setSampling( bool running );
 
   private:
     void rebuildRows();
@@ -37,6 +39,11 @@ class MeasurementPanel : public QWidget {
     DsoSettingsScope *scope;
     DsoSettingsView *view;
     QTableWidget *table;
+    QVariantAnimation rowMotion;
+    bool mathVisible = true;
+    int mathHeight = 28;
+    void setMathHeight( int height );
+    QLabel *captureState;
     QLabel *phaseLabel;
     QLabel *phaseDetail;
     QLabel *couplingLabel;

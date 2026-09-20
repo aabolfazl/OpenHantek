@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "DsoConfigAnalysisPage.h"
+#include "ui/instrumentwidgets.h"
 
 DsoConfigAnalysisPage::DsoConfigAnalysisPage( DsoSettings *settings, QWidget *parent ) : QWidget( parent ), settings( settings ) {
 
@@ -12,7 +13,7 @@ DsoConfigAnalysisPage::DsoConfigAnalysisPage( DsoSettings *settings, QWidget *pa
     }
     // Initialize elements
     windowFunctionLabel = new QLabel( tr( "Window function" ) );
-    windowFunctionComboBox = new QComboBox();
+    windowFunctionComboBox = new InstrumentComboBox();
     windowFunctionComboBox->addItems( windowFunctionStrings );
     windowFunctionComboBox->setCurrentIndex( int( settings->analysis.spectrumWindow ) );
 
@@ -27,7 +28,7 @@ DsoConfigAnalysisPage::DsoConfigAnalysisPage( DsoSettings *settings, QWidget *pa
     minimumMagnitudeLayout->addWidget( minimumMagnitudeSpinBox );
     minimumMagnitudeLayout->addWidget( minimumMagnitudeUnitLabel );
 
-    reuseFftPlanCheckBox = new QCheckBox( tr( "Optimize FFT (slower startup, but lower CPU load)" ) );
+    reuseFftPlanCheckBox = new QCheckBox( tr( "Optimize FFT · lower CPU use" ) );
     reuseFftPlanCheckBox->setChecked( settings->analysis.reuseFftPlan );
 
     spectrumLayout = new QGridLayout();
@@ -42,7 +43,7 @@ DsoConfigAnalysisPage::DsoConfigAnalysisPage( DsoSettings *settings, QWidget *pa
 
     // Cursor measurement group
     cursorsLabel = new QLabel( tr( "Position" ) );
-    cursorsComboBox = new QComboBox();
+    cursorsComboBox = new InstrumentComboBox();
     cursorsComboBox->addItem( tr( "Left" ), Qt::LeftToolBarArea );
     cursorsComboBox->addItem( tr( "Right" ), Qt::RightToolBarArea );
     cursorsComboBox->setCurrentIndex( settings->view.cursorGridPosition == Qt::LeftToolBarArea ? 0 : 1 );
@@ -105,7 +106,7 @@ DsoConfigAnalysisPage::DsoConfigAnalysisPage( DsoSettings *settings, QWidget *pa
     referenceGroup->setLayout( referenceLayout );
 
     // Analysis group
-    dummyLoadCheckbox = new QCheckBox( tr( "Calculate power dissipation for load resistance" ) );
+    dummyLoadCheckbox = new QCheckBox( tr( "Power across load" ) );
     dummyLoadSpinBox = new QSpinBox();
     dummyLoadSpinBox->setMinimum( 1 );
     dummyLoadSpinBox->setMaximum( 1000 ); // range: audio (4/8 Ω), RF (50 Ω) and telco (600 Ω)
@@ -116,10 +117,10 @@ DsoConfigAnalysisPage::DsoConfigAnalysisPage( DsoSettings *settings, QWidget *pa
     dummyLoadLayout->addWidget( dummyLoadSpinBox );
     dummyLoadLayout->addWidget( dummyLoadUnitLabel );
 
-    thdCheckBox = new QCheckBox( tr( "Calculate total harmonic distortion (THD)" ) );
+    thdCheckBox = new QCheckBox( tr( "Total harmonic distortion (THD)" ) );
     thdCheckBox->setChecked( settings->scope.analysis.calculateTHD );
 
-    showNoteCheckBox = new QCheckBox( tr( "Show note values for audio frequencies" ) );
+    showNoteCheckBox = new QCheckBox( tr( "Musical note detection" ) );
     showNoteCheckBox->setChecked( settings->scope.analysis.showNoteValue );
 
     analysisLayout = new QGridLayout();
@@ -134,13 +135,22 @@ DsoConfigAnalysisPage::DsoConfigAnalysisPage( DsoSettings *settings, QWidget *pa
 
     // Put all in the main layout
     mainLayout = new QVBoxLayout();
+    mainLayout->setContentsMargins( 0, 0, 0, 0 );
+    mainLayout->setSpacing( 12 );
     mainLayout->addWidget( referenceGroup );
     mainLayout->addWidget( spectrumGroup );
     mainLayout->addWidget( analysisGroup );
-    mainLayout->addWidget( cursorsGroup );
+    cursorsGroup->setParent( this );
+    cursorsGroup->hide(); // Cursors now stay on the plot.
     mainLayout->addStretch( 1 );
 
     setLayout( mainLayout );
+    spectrumLayout->setColumnStretch( 0, 1 );
+    spectrumLayout->setVerticalSpacing( 12 );
+    windowFunctionComboBox->setAccessibleName( tr( "Spectrum window" ) );
+    minimumMagnitudeSpinBox->setAccessibleName( tr( "Spectrum floor" ) );
+    referenceLevelSpinBox->setAccessibleName( tr( "Reference level" ) );
+    dummyLoadSpinBox->setAccessibleName( tr( "Load resistance" ) );
 }
 
 

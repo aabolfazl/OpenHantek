@@ -25,19 +25,26 @@ SpectrumGenerator::SpectrumGenerator( const DsoSettingsScope *scope, const DsoSe
 }
 
 
+void SpectrumGenerator::discardFftPlans() {
+    if ( fftPlan_R2HC ) {
+        fftw_destroy_plan( fftPlan_R2HC );
+        fftPlan_R2HC = nullptr;
+    }
+    if ( fftPlan_HC2R ) {
+        fftw_destroy_plan( fftPlan_HC2R );
+        fftPlan_HC2R = nullptr;
+    }
+    plannedSampleCount = 0;
+}
+
+
 SpectrumGenerator::~SpectrumGenerator() {
     if ( scope->verboseLevel > 1 )
         qDebug() << " SpectrumGenerator::~SpectrumGenerator()";
-    if ( analysis->reuseFftPlan ) {
-        if ( fftPlan_R2HC ) {
-            fftw_destroy_plan( fftPlan_R2HC );
-            fftPlan_R2HC = nullptr;
-        }
-        if ( fftPlan_HC2R ) {
-            fftw_destroy_plan( fftPlan_HC2R );
-            fftPlan_HC2R = nullptr;
-        }
-    }
+    // Unconditional, not only when reuseFftPlan is set: the setting can be
+    // turned off after a plan was already cached, and that plan still has to be
+    // released.
+    discardFftPlans();
 }
 
 
@@ -52,6 +59,11 @@ static double besseli0( double x ) {
     }
     return y;
 }
+
+
+/// Stand-in for 20*log10( 0 ). Far below the noise floor of an 8 bit input, so
+/// it reads as silence, but finite so it does not spread through later maths.
+static const double DB_FLOOR = -200.0;
 
 
 void SpectrumGenerator::process( PPresult *result ) {
@@ -80,6 +92,19 @@ void SpectrumGenerator::process( PPresult *result ) {
         int sampleCount = int( channelData->voltage.samples.size() );
         if ( scope->verboseLevel > 5 )
             qDebug() << "     SpectrumGenerator::process()" << channel << "sampleCount:" << sampleCount;
+
+        // A cached plan is only valid for the length it was planned with.
+        // Switching in or out of ROLL mode changes the count (20000 <-> 10240),
+        // and the buffers are sized max( SAMPLESIZE, sampleCount ), so a stale
+        // longer plan reads past what this pass actually filled - transforming
+        // uninitialised memory into the spectrum instead of crashing.
+        if ( sampleCount != plannedSampleCount ) {
+            if ( plannedSampleCount && scope->verboseLevel > 3 )
+                qDebug() << "    SpectrumGenerator::process() sample count changed" << plannedSampleCount << "->" << sampleCount
+                         << "- discarding FFT plans";
+            discardFftPlans();
+            plannedSampleCount = sampleCount;
+        }
 
         // persistent window function, (re)build in case of changes only
         if ( previousWindowFunction != analysis->spectrumWindow || window.size() != size_t( sampleCount ) ) {
@@ -256,7 +281,13 @@ void SpectrumGenerator::process( PPresult *result ) {
         ac2 /= double( sampleCount );             // AC²
         channelData->ac = sqrt( ac2 );            // rms of AC component
         channelData->rms = sqrt( dc * dc + ac2 ); // total rms = U eff
-        channelData->dB = 20.0 * log10( channelData->rms ) - scope->analysis.spectrumReference;
+        // log10( 0 ) is -inf, which then propagates into the readout and into
+        // anything that averages these. A grounded input with the offset
+        // calibrated out reaches exactly 0. Floor it at a value far below
+        // anything an 8 bit ADC can resolve, so it still reads as "nothing"
+        // without poisoning the arithmetic.
+        channelData->dB = channelData->rms > 0.0 ? 20.0 * log10( channelData->rms ) - scope->analysis.spectrumReference
+                                                 : DB_FLOOR - scope->analysis.spectrumReference;
         channelData->pulseWidth1 = result->pulseWidth1;
         channelData->pulseWidth2 = result->pulseWidth2;
 

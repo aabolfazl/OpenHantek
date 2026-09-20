@@ -35,7 +35,7 @@ QFile *ExporterJSON::getFile() {
     QFileDialog fileDialog( nullptr, tr( "Save JSON" ), QString(), tr( "Java Script Object Notation (*.json)" ) );
     fileDialog.setFileMode( QFileDialog::AnyFile );
     fileDialog.setAcceptMode( QFileDialog::AcceptSave );
-    fileDialog.setOption( QFileDialog::DontUseNativeDialog );
+    fileDialog.setDefaultSuffix( "json" );
     if ( fileDialog.exec() != QDialog::Accepted )
         return nullptr;
 
@@ -70,7 +70,7 @@ void ExporterJSON::fillData( QTextStream &jsonStream, const ExporterData &dto ) 
                 if ( row < voltageData[ channel ]->samples.size() )
                     objInStream << voltageData[ channel ]->samples[ row ];
                 else
-                    objInStream << "\": null";
+                    objInStream << "null";
                 objInStream << ",\n";
             }
 
@@ -97,21 +97,20 @@ void ExporterJSON::fillData( QTextStream &jsonStream, const ExporterData &dto ) 
 }
 
 bool ExporterJSON::save() {
-    QFile *jsonFile = getFile();
-    if ( jsonFile == nullptr )
+    if ( !data )
         return false;
+    std::unique_ptr< QFile > file( getFile() );
+    return file && writeTo( file.get() );
+}
 
-    QTextStream jsonStream( jsonFile );
-    jsonStream.setRealNumberNotation( QTextStream::FixedNotation );
-    jsonStream.setRealNumberPrecision( 10 );
-
-    ExporterData dto = ExporterData( data, registry->settings->scope );
-    fillData( jsonStream, dto );
-
-    jsonFile->close();
-    delete jsonFile;
-
-    return true;
+bool ExporterJSON::writeTo( QIODevice *device ) {
+    if ( !data || !device || !device->isWritable() )
+        return false;
+    QTextStream stream( device );
+    ExporterData dto( data, registry->settings->scope );
+    fillData( stream, dto );
+    stream.flush();
+    return stream.status() == QTextStream::Ok;
 }
 
 

@@ -60,7 +60,7 @@ class PPresult {
     int triggeredPosition = 0; ///< Not triggered
     double pulseWidth1 = 0.0;  ///< The width of the triggered pulse
     double pulseWidth2 = 0.0;  ///< The width of the following pulse
-    unsigned tag;              ///< track individual sample blocks (debug support)
+    unsigned tag = 0;              ///< track individual sample blocks (debug support)
 
     ChannelsGraphs vaChannelSpectrum;
     ChannelsGraphs vaChannelVoltage;

@@ -1,6 +1,6 @@
 ### [Linux](#linux)
 For Debian (stretch and newer), Ubuntu 17.04+ and Mint 17+ and other deb based distributions install named requirements like this:
-> apt install g++ make cmake fakeroot rpm qt6-tools-dev libfftw3-dev binutils-dev libusb-1.0-0-dev libqt6opengl6 mesa-common-dev libgl1-mesa-dev libgles2-mesa-dev qt6-base-dev
+> apt install g++ make cmake fakeroot rpm qt6-tools-dev libfftw3-dev binutils-dev libusb-1.0-0-dev libqt6opengl6 mesa-common-dev libgl1-mesa-dev libgles2-mesa-dev qt6-base-dev libqt6svg6-dev
 
 For distributions using dnf package manager (Fedora 21+) use this command:
 > dnf install make cmake fakeroot gcc-c++ qt6-qtbase-gui qt6-qttools-devel qt6-qttranslations fftw-devel binutils-devel libusb-devel mesa-libGL-devel mesa-libGLES-devel
@@ -243,3 +243,56 @@ Some win user reports:
 [USB Drivers Installation with Zadig for Hantek 6022 (Windows)](https://github.com/black2279/OpenHantek6022/wiki/USB-Drivers-Installation-with-Zadig-for-Hantek-6022-%28Windows%29)
 * raxis13's [success report](https://www.eevblog.com/forum/testgear/hantek-6022be-20mhz-usb-dso/msg2563869/#msg2563869)
 
+
+
+### Native workspace checks
+
+The workspace uses Qt Widgets and Qt SVG. Build and run the optional regression
+checks with:
+
+```sh
+cmake -S . -B build -DBUILD_UI_TESTS=ON
+cmake --build build -j
+QT_QPA_PLATFORM=offscreen build/openhantek/workspace-tests
+```
+
+The tests cover threshold plateaus in the trigger, cursor bounds, phase validity,
+math-channel dependencies, accessible segmented controls, and vector-only SVG
+exports in both appearances. USB hardware is not needed.
+
+On macOS, run the native demo with:
+
+```sh
+build/openhantek/OpenHantek.app/Contents/MacOS/OpenHantek --demoMode --international
+```
+
+The inspector offers sine, ramp/square and pulse test signals. The sine pair uses
+1 kHz on both channels with CH2 lagging CH1 by 60 degrees. Demo samples pass through
+the same triggering and measurement pipeline as device samples. Light and dark
+appearance can be switched in the title bar and persist between launches.
+
+The opt-in UI test build also adds a real demo-pipeline check. It exercises the
+visible workspace controls, all math operations, stopped-capture exports,
+keyboard shortcuts and both popup themes. It uses simulated input, disables
+saving the test session, and writes generated reports/images directly to `/tmp`:
+
+```sh
+build/openhantek/OpenHantek.app/Contents/MacOS/OpenHantek --demoMode --international --verify-workspace
+```
+
+Read `/tmp/openhantek-feature-checks.txt` for individual results. Repeated runs
+replace only the named `/tmp/openhantek-*` test outputs. Physical USB acquisition,
+reconnection, analogue coupling/calibration and printer output need actual hardware.
+
+The overview window supports dragging to pan, dragging either edge to resize,
+clicking to recenter, arrow keys to pan, and double-click/Escape to show the full
+capture. The viewport is independent of measurement cursors. The zoom button
+initially frames the cursor interval; subsequent cursor drags measure within it.
+
+Trace rendering supports samples, linear, sample-and-hold and windowed sinc.
+Dense records retain first/minimum/maximum/last samples per pixel in chronological
+order. Sparse records show actual sample dots when they are at least seven logical
+pixels apart. Sinc is display-only, suitable for band-limited signals, and can ring
+at sharp edges. None of these methods increases ADC resolution or changes the
+sample data used for measurements and CSV/JSON export. Quantisation plateaus are
+therefore intentionally preserved; a low-pass math channel is a separate operation.

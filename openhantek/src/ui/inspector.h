@@ -17,6 +17,7 @@ class QSlider;
 class QToolButton;
 class QVBoxLayout;
 class Segmented;
+class AnimatedReveal;
 
 struct DsoSettingsScope;
 struct DsoSettingsView;
@@ -55,11 +56,13 @@ class Inspector : public QWidget {
     Q_OBJECT
 
   public:
-    Inspector( DsoSettingsScope *scope, const Dso::ControlSpecification *spec, DsoSettingsView *view,
-               QWidget *parent = nullptr );
+    Inspector( DsoSettingsScope *scope, const Dso::ControlSpecification *spec, DsoSettingsView *view, QWidget *parent = nullptr );
 
     /// \brief Push the current settings into the controls.
     void loadSettings();
+    void refreshTheme();
+    void updateTriggerLevel();
+    void setSampling( bool running );
 
     void setChannelUsed( ChannelID channel, bool used );
     void setGain( ChannelID channel, unsigned gainStepIndex );
@@ -89,15 +92,23 @@ class Inspector : public QWidget {
     void triggerSourceChanged( int source );
     void samplerateChanged( double samplerate );
     void timebaseSelected( double timebase );
+    void triggerLevelChanged( ChannelID channel, double level );
+    void traceIntensityChanged( int value );
+    void gridIntensityChanged( int value );
+    void demoWaveformChanged( int value );
+    void interpolationChanged();
 
   private:
     struct ChannelRow {
         QCheckBox *toggle = nullptr;
         QComboBox *scale = nullptr;
-        QComboBox *misc = nullptr;   ///< coupling for real channels, operation for MATH
+        QComboBox *misc = nullptr;     ///< coupling for real channels, operation for MATH
         QComboBox *probe = nullptr;    ///< absent for MATH
         QToolButton *invert = nullptr; ///< absent for MATH
-        QLabel *tag = nullptr;       ///< the coloured channel chip
+        AnimatedReveal *reveal = nullptr;
+        QWidget *scaleRow = nullptr;
+        QWidget *secondRow = nullptr;
+        QLabel *tag = nullptr; ///< the coloured channel chip
     };
 
     QWidget *buildChannelCard( ChannelID channel );
@@ -122,5 +133,8 @@ class Inspector : public QWidget {
     QLabel *triggerLevelValue = nullptr;
     QComboBox *sampleRate = nullptr;
     QComboBox *timebase = nullptr;
+    QComboBox *interpolation = nullptr;
     size_t visibleTriggerModes = 0;
+    QList< Dso::TriggerMode > offeredModes;
+    QLabel *liveBadge = nullptr;
 };

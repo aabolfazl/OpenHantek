@@ -517,9 +517,11 @@ void HantekDsoControl::restartSampling() {
 void HantekDsoControl::enableSamplingUI( bool enabled ) {
     if ( verboseLevel > 3 )
         qDebug() << "   HDC::enableSampling()" << enabled;
-    if ( enabled && triggering && controlsettings.trigger.mode == Dso::TriggerMode::SINGLE )
+    if ( enabled && triggering && controlsettings.trigger.mode == Dso::TriggerMode::SINGLE ) {
+        QReadLocker locker( &raw.lock );
+        singleArmTag = raw.tag;
         triggering->resetTriggeredPositionRaw(); // invalidate previous result, wait for new trigger
-    else if ( controlsettings.trigger.mode == Dso::TriggerMode::ROLL )
+    } else if ( controlsettings.trigger.mode == Dso::TriggerMode::ROLL )
         samplingStarted = enabled; // start / stop roll mode sampling (almost) immediately
     samplingUI = enabled;
     updateSamplerateLimits();
@@ -990,10 +992,12 @@ void HantekDsoControl::stateMachine() {
     static bool lastTriggered = false;          // state of last frame
     static bool skipEven = true;                // even or odd frames were skipped
     delayDisplay += qMax( acquireInterval, 1 ); // count up with every state machine loop
+    const bool singleCaptureReady = isSamplingUI() && controlsettings.trigger.mode == Dso::TriggerMode::SINGLE &&
+                                    triggered && result.tag != singleArmTag;
     // always run the display (slowly at t=displayInterval) to allow user interaction
     // ... but update immediately if new triggered data is available after untriggered
     // skip an even number of frames when slope == Dso::Slope::Both
-    if ( ( triggered && !lastTriggered )                                 // show new data immediately
+    if ( singleCaptureReady || ( triggered && !lastTriggered )            // show the final single frame immediately
          || ( ( delayDisplay >= displayInterval )                        // or wait some time ...
               && ( ( controlsettings.trigger.slope != Dso::Slope::Both ) // ... for ↗ or ↘ slope
                    || skipEven ) ) ) {                                   // and drop even no. of frames
@@ -1006,17 +1010,13 @@ void HantekDsoControl::stateMachine() {
     }
     lastTriggered = triggered; // save state
 
-    static bool skipFirstSingle = true; // skip 1st triggered single trace to avoid old data
-    // Stop sampling if we're in single trigger mode and have a triggered trace (txh No13)
-    if ( isSamplingUI() && controlsettings.trigger.mode == Dso::TriggerMode::SINGLE && triggering->getTriggeredPositionRaw() ) {
+    // Stop only after a fresh record has triggered. A refresh of the held record
+    // must never satisfy a newly armed single acquisition.
+    if ( singleCaptureReady ) {
         if ( verboseLevel > 5 )
             qDebug() << "     HDC::stateMachine() stop sampling" << raw.tag;
-        if ( skipFirstSingle ) { // skip the 1st measurement in single mode
-            skipFirstSingle = false;
-        } else {
-            enableSamplingUI( false ); // update UI sample indicator run/stop
-            samplingStarted = false;
-        }
+        enableSamplingUI( false ); // update UI sample indicator run/stop
+        samplingStarted = false;
     }
 
     if ( isSamplingUI() ) { // triggered by action "start sampling" and call to enableSampling()

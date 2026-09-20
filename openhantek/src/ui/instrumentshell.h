@@ -14,9 +14,11 @@ class MeasurementPanel;
 class OverviewStrip;
 class PPresult;
 class QLabel;
+class QMenu;
 class QToolButton;
 class ScopeCanvas;
 class Segmented;
+class AnimatedReveal;
 
 struct DsoSettingsScope;
 struct DsoSettingsView;
@@ -41,6 +43,7 @@ class InstrumentShell : public QWidget {
 
     Inspector *inspectorPanel() const { return inspector; }
     ScopeCanvas *canvas() const { return scopeCanvas; }
+    void setExportMenu( QMenu *menu );
 
   public slots:
     void showNew( std::shared_ptr< PPresult > analysedData );
@@ -49,25 +52,28 @@ class InstrumentShell : public QWidget {
     void setTimebase( double timebase );
     void setSamplerate( double samplerate );
     void updateChannelChrome();
+    void setDarkMode( bool dark );
+    void setCursors( bool visible );
+    void setViewMode( int mode );
+    void stepTimebase( int direction );
+    void syncSettings();
 
   signals:
     void runStopRequested();
     void singleRequested();
     void autoSetupRequested();
-    void exportRequested();
     void viewModeChanged( int mode ); ///< 0 oscilloscope, 1 spectrum, 2 XY
     void cursorsToggled( bool enabled );
+    void timebaseSelected( double timebase );
+    void triggerCentered();
+    void settingsRequested();
 
   private:
     QWidget *buildTitleBar( const QString &deviceName, bool demoMode );
     QWidget *buildToolBar();
     QWidget *buildIconRail();
     QWidget *buildPlotHeading();
-    QWidget *buildDomainRow();
-    QWidget *buildAxisRow();
     QWidget *buildPlotFooter();
-    void updateAxisLabels();
-    void updateTriggerSummary();
     QWidget *buildTimeControl();
     QWidget *buildStatusStrip( bool demoMode );
 
@@ -80,7 +86,16 @@ class InstrumentShell : public QWidget {
     MeasurementPanel *measurements = nullptr;
     Inspector *inspector = nullptr;
 
+    bool sampling = true;
+    QToolButton *exportControl = nullptr;
     QToolButton *runStopButton = nullptr;
+    QToolButton *cursorButton = nullptr;
+    QToolButton *cursorRail = nullptr;
+    QToolButton *gridRail = nullptr;
+    QToolButton *zoomRail = nullptr;
+    QToolButton *traceRail = nullptr;
+    AnimatedReveal *inspectorReveal = nullptr;
+    AnimatedReveal *overviewReveal = nullptr;
     Segmented *viewSwitch = nullptr;
     QLabel *acquisitionState = nullptr;
     QLabel *plotInfoRate = nullptr;
@@ -88,9 +103,6 @@ class InstrumentShell : public QWidget {
     QLabel *plotCoupling = nullptr;
     QLabel *triggerChip = nullptr;
     QLabel *timebaseValue = nullptr;
-    QLabel *domainCoupling = nullptr;
-    QLabel *triggerSummary = nullptr;
-    QList< QLabel * > axisLabels;
     QLabel *statusAcquiring = nullptr;
     QLabel *statusSamples = nullptr;
     QWidget *legendRow = nullptr;

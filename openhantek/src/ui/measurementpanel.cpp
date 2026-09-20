@@ -52,23 +52,27 @@ MeasurementPanel::MeasurementPanel( DsoSettingsScope *scope, DsoSettingsView *vi
     outer->setContentsMargins( 0, 0, 0, 0 );
     outer->setSpacing( 0 );
 
-    outer->addWidget( sectionBar( tr( "Measurements" ), faint( tr( "Live · full acquisition" ) ), true ) );
+    captureState = faint( tr( "Live · full acquisition" ) );
+    outer->addWidget( sectionBar( tr( "Measurements" ), captureState, true ) );
 
     table = new QTableWidget();
     table->setObjectName( "measurementTable" );
     table->setColumnCount( COL_COUNT );
-    table->setHorizontalHeaderLabels(
-        { tr( "Channel" ), tr( "Frequency" ), tr( "Peak–peak" ), tr( "RMS" ), tr( "Period" ) } );
+    table->setHorizontalHeaderLabels( { tr( "Channel" ), tr( "Frequency" ), tr( "Peak–peak" ), tr( "RMS" ), tr( "Period" ) } );
     table->verticalHeader()->setVisible( false );
     table->setSelectionMode( QAbstractItemView::NoSelection );
     table->setEditTriggers( QAbstractItemView::NoEditTriggers );
     table->setFocusPolicy( Qt::NoFocus );
-    table->setShowGrid( false );
+    table->setShowGrid( true );
     table->setAlternatingRowColors( true );
     table->setFrameShape( QFrame::NoFrame );
     table->setVerticalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
     table->setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
     table->horizontalHeader()->setSectionResizeMode( QHeaderView::Stretch );
+    table->horizontalHeader()->setSectionResizeMode( 0, QHeaderView::Fixed );
+    table->setColumnWidth( 0, 105 );
+    table->horizontalHeader()->setDefaultAlignment( Qt::AlignRight | Qt::AlignVCenter );
+    table->horizontalHeaderItem( 0 )->setTextAlignment( Qt::AlignLeft | Qt::AlignVCenter );
     table->horizontalHeader()->setHighlightSections( false );
     table->horizontalHeader()->setFixedHeight( 23 );
     table->setFont( monoFont( 12 ) );
@@ -88,7 +92,12 @@ MeasurementPanel::MeasurementPanel( DsoSettingsScope *scope, DsoSettingsView *vi
     footLayout->addWidget( couplingLabel );
     outer->addWidget( foot );
 
+    table->verticalHeader()->setMinimumSectionSize( 0 );
+    rowMotion.setDuration( 180 );
+    rowMotion.setEasingCurve( QEasingCurve::InOutCubic );
+    connect( &rowMotion, &QVariantAnimation::valueChanged, this, [ this ]( const QVariant &v ) { setMathHeight( v.toInt() ); } );
     rebuildRows();
+    channelUsedChanged();
 }
 
 
@@ -116,6 +125,18 @@ void MeasurementPanel::rebuildRows() {
 
 void MeasurementPanel::channelUsedChanged() {
     const InstrumentTheme &theme = instrumentTheme();
+    const bool target = !scope->voltage.empty() && scope->voltage.back().used;
+    if ( target != mathVisible ) {
+        mathVisible = target;
+        rowMotion.stop();
+        if ( !isVisible() || view->reducedMotion )
+            setMathHeight( target ? 28 : 0 );
+        else {
+            rowMotion.setStartValue( mathHeight );
+            rowMotion.setEndValue( target ? 28 : 0 );
+            rowMotion.start();
+        }
+    }
     for ( ChannelID channel = 0; channel < scope->voltage.size(); ++channel ) {
         const bool used = scope->voltage[ channel ].used;
         for ( int column = 0; column < COL_COUNT; ++column ) {
@@ -124,10 +145,25 @@ void MeasurementPanel::channelUsedChanged() {
                 continue;
             if ( column == COL_CHANNEL )
                 item->setForeground( used ? theme.channel( channel ) : theme.faint );
-            else
+            else {
                 item->setForeground( used ? theme.ink : theme.faint );
+                if ( !used )
+                    item->setText( QString() );
+            }
         }
     }
+}
+
+
+void MeasurementPanel::setMathHeight( int height ) {
+    mathHeight = height;
+    const int row = table->rowCount() - 1;
+    if ( row < 0 )
+        return;
+    table->setRowHidden( row, height == 0 );
+    if ( height > 0 )
+        table->setRowHeight( row, height );
+    table->setFixedHeight( 23 + 28 * row + height );
 }
 
 
@@ -165,11 +201,11 @@ void MeasurementPanel::showNew( std::shared_ptr< PPresult > analysedData ) {
     // off or has no periodic signal to refer the shift to.
     QString phaseText;
     QString detailText;
-    if ( scope->voltage.size() >= 2 && analysedData->channelCount() >= 2 && scope->voltage[ 0 ].used &&
-         scope->voltage[ 1 ].used ) {
+    if ( scope->voltage.size() >= 2 && analysedData->channelCount() >= 2 && scope->voltage[ 0 ].used && scope->voltage[ 1 ].used ) {
         const DataChannel *first = analysedData->data( 0 );
         const DataChannel *second = analysedData->data( 1 );
-        if ( first && second && first->frequency > 0.0 ) {
+        if ( first && second && first->frequency > 0.0 &&
+             std::abs( first->frequency - second->frequency ) / first->frequency < .02 ) {
             const double firstCrossing = risingMidCrossing( first );
             const double secondCrossing = risingMidCrossing( second );
             if ( firstCrossing >= 0.0 && secondCrossing >= 0.0 ) {
@@ -181,16 +217,20 @@ void MeasurementPanel::showNew( std::shared_ptr< PPresult > analysedData ) {
                     shift -= period;
                 else if ( shift < -period / 2.0 )
                     shift += period;
-                const double degrees = shift / period * 360.0;
+                const double degrees = -shift / period * 360.0;
                 phaseText = QStringLiteral( "Δφ  %1°" ).arg( degrees, 0, 'f', 2 );
-                detailText = tr( "CH2 %1 %2" )
-                                 .arg( shift > 0 ? tr( "lags" ) : tr( "leads" ),
-                                       valueToString( std::abs( shift ), UNIT_SECONDS, 4 ) );
+                detailText =
+                    tr( "CH2 %1 %2" )
+                        .arg( shift > 0 ? tr( "lags" ) : tr( "leads" ), valueToString( std::abs( shift ), UNIT_SECONDS, 4 ) );
             }
         }
     }
-    phaseDetail->setText( phaseText.isEmpty() ? QString() : phaseText + QStringLiteral( "   " ) + detailText );
+    phaseDetail->setText( phaseText.isEmpty() ? tr( "Δφ —" ) : phaseText + QStringLiteral( "   " ) + detailText );
 
     if ( !scope->voltage.empty() )
         couplingLabel->setText( scope->hasACcoupling ? tr( "AC/DC coupling" ) : tr( "DC coupling" ) );
+}
+
+void MeasurementPanel::setSampling( bool running ) {
+    captureState->setText( running ? tr( "Live · full acquisition" ) : tr( "Held acquisition" ) );
 }

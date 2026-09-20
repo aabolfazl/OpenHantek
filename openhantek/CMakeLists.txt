@@ -10,8 +10,8 @@ endif()
 
 
 find_package(Qt6PrintSupport REQUIRED)
-find_package(Qt6 REQUIRED COMPONENTS OpenGLWidgets)
-find_package(OpenGL)
+# No OpenGL: the scope is drawn with QPainter.
+find_package(Qt6 REQUIRED COMPONENTS Svg)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
@@ -57,15 +57,15 @@ if( APPLE AND BUILD_MACOSX_BUNDLE )
     set( MACOSX_BUNDLE_BUNDLE_VERSION ${VERSION} )
     string(TIMESTAMP THISYEAR "%Y")
     set( MACOSX_BUNDLE_COPYRIGHT "(C) 2012-${THISYEAR} OpenHantek community" )
-    set( MACOSX_BUNDLE_ICON_FILE openhantek.icns )
-    set( ICONS ${CMAKE_CURRENT_SOURCE_DIR}/res/images/openhantek.icns )
+    set( MACOSX_BUNDLE_ICON_FILE OpenHantek.icns )
+    set( ICONS ${CMAKE_CURRENT_SOURCE_DIR}/res/images/OpenHantek.icns )
     set_source_files_properties( ${ICONS} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources" )
 endif()
 
 # make executable
 add_executable(${PROJECT_NAME} ${EXECTYPE} ${SRC} ${HEADERS} ${UI}
 ${QRC} ${RC} ${TRANSLATION_BIN_FILES} ${TRANSLATION_QRC} ${ICONS})
-target_link_libraries(${PROJECT_NAME} Qt6::Widgets Qt6::PrintSupport Qt6::OpenGL Qt6::OpenGLWidgets ${OPENGL_LIBRARIES} )
+target_link_libraries(${PROJECT_NAME} Qt6::Widgets Qt6::PrintSupport Qt6::Svg )
 if( APPLE AND BUILD_MACOSX_BUNDLE )
     find_package(Qt6 REQUIRED COMPONENTS DBus)
     target_link_libraries(${PROJECT_NAME} Qt6::DBus )
@@ -110,4 +110,19 @@ endif()
 # install commands
 if ( NOT (APPLE AND BUILD_MACOSX_BUNDLE) )
     install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION "bin")
+endif()
+
+option(BUILD_UI_TESTS "Build native workspace regression tests" OFF)
+if(BUILD_UI_TESTS)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    target_sources(OpenHantek PRIVATE workspace-smoke.cpp)
+    target_link_libraries(OpenHantek Qt6::Test)
+    target_compile_definitions(OpenHantek PRIVATE OPENHANTEK_UI_CHECKS)
+    add_executable(workspace-tests workspace-tests.cpp
+        src/ui/inspector.cpp src/ui/instrumenttheme.cpp src/ui/instrumentwidgets.cpp
+        src/ui/measurementpanel.cpp src/ui/scopecanvas.cpp src/ui/overviewstrip.cpp src/ui/instrumentshell.cpp
+        src/hantekdso/controlspecification.cpp src/hantekdso/controlsettings.cpp src/hantekdso/enums.cpp src/hantekdso/mathmodes.cpp src/hantekdso/triggering.cpp
+        src/hantekprotocol/controlStructs.cpp src/hantekprotocol/controlcommand.cpp
+        src/post/ppresult.cpp src/utils/printutils.cpp res/application.qrc)
+    target_link_libraries(workspace-tests Qt6::Widgets Qt6::Svg Qt6::Test)
 endif()

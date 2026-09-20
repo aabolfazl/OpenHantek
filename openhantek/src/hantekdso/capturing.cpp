@@ -8,6 +8,19 @@
 #include <cmath>
 
 
+/// \brief Fill an interleaved CH1/CH2 buffer with each channel's zero level.
+///
+/// Writing the pair inside the loop and testing the bound only once per pair
+/// steps one past the end on an odd length. That cannot happen today - the
+/// buffer is always a multiple of 1024 - but the loop should not depend on a
+/// rule enforced in grossSampleCount() two files away, so the bound is checked
+/// for each write instead.
+void CapturingThread::fillWithChannelOffsets( std::vector< unsigned char > &buffer ) const {
+    for ( size_t index = 0; index < buffer.size(); ++index )
+        buffer[ index ] = hdc->channelOffset[ index & 1 ];
+}
+
+
 CapturingThread::CapturingThread( HantekDsoControl *hdc ) : hdc( hdc ) {
     if ( hdc->verboseLevel > 1 ) {
         qDebug() << " CapturingThread::CapturingThread()";
@@ -103,10 +116,7 @@ void CapturingThread::capture() {
                 effectiveSamplerate = hdc->specification->fixedSampleRates[ sampleIndex ].samplerate;
                 if ( !realSlow && effectiveSamplerate < 10e3 &&
                      hdc->scope->trigger.mode == Dso::TriggerMode::ROLL ) { // switch to real slow rolling
-                    for ( auto it = data.begin(); it != data.end(); ) {
-                        *it++ = hdc->channelOffset[ 0 ]; // fill ch0 with "zeros"
-                        *it++ = hdc->channelOffset[ 1 ]; // fill ch1 with "zeros"
-                    }
+                    fillWithChannelOffsets( data );
                     QWriteLocker locker( &hdc->raw.lock );
                     hdc->raw.rollMode = false;
                     swap( data, hdc->raw.data ); // "clear screen"
@@ -114,10 +124,12 @@ void CapturingThread::capture() {
                 realSlow = effectiveSamplerate < 10e3;
                 if ( realSlow ) {        // roll mode possible?
                     if ( channels != 2 ) // always switch to two channels
-                        hdc->modifyCommand< Hantek::ControlSetNumChannels >( Hantek::ControlCode::CONTROL_SETNUMCHANNELS )->setNumChannels( 2 );
+                        hdc->modifyCommand< Hantek::ControlSetNumChannels >( Hantek::ControlCode::CONTROL_SETNUMCHANNELS )
+                            ->setNumChannels( 2 );
                 } else {
                     if ( channels == 2 && hdc->isSingleChannel() ) // switch back to real user setting
-                        hdc->modifyCommand< Hantek::ControlSetNumChannels >( Hantek::ControlCode::CONTROL_SETNUMCHANNELS )->setNumChannels( 1 );
+                        hdc->modifyCommand< Hantek::ControlSetNumChannels >( Hantek::ControlCode::CONTROL_SETNUMCHANNELS )
+                            ->setNumChannels( 1 );
                 }
                 break;
             }
@@ -162,11 +174,7 @@ void CapturingThread::capture() {
     }
     if ( received != rawSamplesize ) {
         // qDebug() << "retval != rawSamplesize" << received << rawSamplesize;
-        auto end = dp->end();
-        for ( auto it = dp->begin(); it != end; ) {
-            *it++ = hdc->channelOffset[ 0 ]; // fill ch0 with "zeros"
-            *it++ = hdc->channelOffset[ 1 ]; // fill ch1 with "zeros"
-        }
+        fillWithChannelOffsets( *dp );
         valid = false;
         hdc->raw.rollMode = false;
     } else {
@@ -213,6 +221,8 @@ unsigned CapturingThread::getDemoSamples() {
     static int ch1 = 0;
     static int ch2 = 0;
     static int counter = 0;
+    static double phase = 0;
+    const int waveform = hdc->demoWaveform.load();
     unsigned received = 0;
     hdc->raw.received = 0;
     // timestampDebug( QString( "Request dummy packet %1: %2 bytes" ).arg( tag ).arg( rawSamplesize ) );
@@ -243,10 +253,19 @@ unsigned CapturingThread::getDemoSamples() {
                     ch2 = ch2 <= V_plus_1 ? V_plus_2 : V_zero; // 0V <-> 2V
             }
         }
-        *it = uint8_t( qBound( 0, ch1 * gain1 + binaryOffset, 0xFF ) ); // clip if outside 8bit range
+        double sample1 = ch1, sample2 = ch2;
+        if ( waveform == 0 ) {
+            sample1 = 50 * std::sin( phase * 2 * M_PI );
+            sample2 = 25 * std::sin( phase * 2 * M_PI - M_PI / 3 );
+        } else if ( waveform == 2 ) {
+            sample1 = phase < .2 ? 50 : 0;
+            sample2 = std::fmod( phase + .85, 1. ) < .35 ? 25 : 0;
+        }
+        phase = std::fmod( phase + 1000.0 / samplerate, 1.0 );
+        *it = uint8_t( qBound( 0, int( std::lround( sample1 * gain1 ) ) + binaryOffset, 0xFF ) ); // clip if outside 8bit range
         ++received;
         if ( 2 == channels ) {
-            *++it = uint8_t( qBound( 0, ch2 * gain2 + binaryOffset, 0xFF ) ); // clip ..
+            *++it = uint8_t( qBound( 0, int( std::lround( sample2 * gain2 ) ) + binaryOffset, 0xFF ) ); // clip ..
             ++received;
         }
         if ( ( block += channels ) >= packetLength ) {

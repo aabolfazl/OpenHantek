@@ -1,52 +1,40 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-
+#pragma once
 #include <QDialog>
-
 class DsoConfigAnalysisPage;
 class DsoConfigScopePage;
-class DsoConfigColorsPage;
 class DsoSettings;
-
-class QHBoxLayout;
 class QListWidget;
-class QListWidgetItem;
-class QPushButton;
-class QShortcut;
 class QStackedWidget;
-class QVBoxLayout;
+class QLabel;
+class QCheckBox;
+class QButtonGroup;
+class QPropertyAnimation;
 
-////////////////////////////////////////////////////////////////////////////////
-/// \class DsoConfigDialog                                        configdialog.h
-/// \brief The dialog for the configuration options.
 class DsoConfigDialog : public QDialog {
     Q_OBJECT
-
   public:
     DsoConfigDialog( DsoSettings *settings, QWidget *parent = nullptr );
-    ~DsoConfigDialog() override;
-
   public slots:
     void accept() override;
+    void reject() override;
     void apply();
-
-    void changePage( QListWidgetItem *current, QListWidgetItem *previous );
+  signals:
+    void appearancePreview( bool dark );
+    void settingsApplied();
 
   private:
-    void createIcons();
-
+    void changePage( int page );
+    void refreshIcons();
+    QWidget *buildAppearance();
     DsoSettings *settings;
-
-    QVBoxLayout *mainLayout;
-    QHBoxLayout *sectionsLayout;
-    QHBoxLayout *buttonsLayout;
-
-    QListWidget *contentsWidget;
-    QStackedWidget *pagesWidget;
-
     DsoConfigScopePage *scopePage;
     DsoConfigAnalysisPage *analysisPage;
-    DsoConfigColorsPage *colorsPage;
-
-    QPushButton *acceptButton, *applyButton, *rejectButton;
-    QShortcut *rejectShortcut;
+    QListWidget *contentsWidget;
+    QStackedWidget *pagesWidget;
+    QLabel *heading, *description;
+    QCheckBox *reduceMotion;
+    QButtonGroup *themes;
+    QPropertyAnimation *pageMotion;
+    bool savedDark, savedReducedMotion;
 };

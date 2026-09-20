@@ -8,6 +8,7 @@
 #endif
 #endif
 
+#include <atomic>
 #include <limits>
 
 #include "controlsettings.h"
@@ -25,8 +26,8 @@
 
 #include <vector>
 
-#include <QSettings>
 #include <QReadWriteLock>
+#include <QSettings>
 #include <QThread>
 
 class CapturingThread;
@@ -88,6 +89,12 @@ class HantekDsoControl : public QObject {
     }
 
     bool isSamplingUI() const { return samplingUI; }
+    // Read by the capture thread; this never affects a connected USB instrument.
+    void setDemoWaveform( int value ) {
+        demoWaveform.store( value );
+        restartSampling();
+    }
+    std::atomic< int > demoWaveform{ 0 };
 
     /// Return the associated usb device.
     const ScopeDevice *getDevice() const;
@@ -172,12 +179,15 @@ class HantekDsoControl : public QObject {
     ControlCommand *firstControlCommand = nullptr;
 
     // Communication with device
-    ScopeDevice *scopeDevice;  ///< The USB device for the oscilloscope
+    ScopeDevice *scopeDevice; ///< The USB device for the oscilloscope
     mutable QReadWriteLock scopeDeviceLock;
     DeviceConnectionState deviceConnectionState = DeviceConnectionState::Connected;
     bool resumeSamplingAfterReconnect = false;
     bool deviceNotConnected(); ///< USB status, always false for demo device
-    bool samplingUI = false;   ///< true, if the oscilloscope is taking samples
+    /// true, if the oscilloscope is taking samples.
+    /// Atomic: written here on dsoControlThread, read in CapturingThread's loop.
+    std::atomic< bool > samplingUI{ false };
+    unsigned singleArmTag = 0; ///< A single acquisition must come from a record captured after arming
 
     // Device setup
     const DSOModel *model;                          ///< The attached scope model
@@ -194,8 +204,12 @@ class HantekDsoControl : public QObject {
     std::unique_ptr< QSettings > calibrationSettings;
     double offsetCorrection[ HANTEK_GAIN_STEPS ][ HANTEK_CHANNEL_NUMBER ];
     double gainCorrection[ HANTEK_GAIN_STEPS ][ HANTEK_CHANNEL_NUMBER ];
-    bool capturing = false;
-    bool samplingStarted = false;
+    /// Both are read every pass of CapturingThread and written from elsewhere,
+    /// so they are atomic for the same reason as samplingUI above. Without it a
+    /// compiler is free to hoist the read out of the capture loop, and the
+    /// thread never observes a stop.
+    std::atomic< bool > capturing{ false };
+    std::atomic< bool > samplingStarted{ false };
     bool stateMachineRunning = false;
     int acquireInterval = 0;
     int displayInterval = 0;

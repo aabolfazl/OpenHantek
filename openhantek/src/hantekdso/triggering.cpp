@@ -61,11 +61,17 @@ int Triggering::searchTriggerPoint( DSOsamples &result, Dso::Slope dsoSlope, int
     if ( scope->verboseLevel > 5 )
         qDebug() << "     begin:" << searchBegin << "end:" << searchEnd;
 
-    double prev = INT_MAX;
+    if ( searchBegin >= searchEnd )
+        return 0;
+
+    // Trigger on departure from the threshold, including quantised plateaus.
+    // A flat trace never qualifies, while a pulse starting exactly at the
+    // threshold does. Testing >= on the current sample misses sine plateaus.
+    double prev = samples[ size_t( searchBegin - 1 ) ];
     int swTriggerStart = 0;
     for ( int i = searchBegin; i < searchEnd; i++ ) {
-        if ( slope * samples[ size_t( i ) ] >= slope * triggerLevel &&
-             slope * prev < slope * triggerLevel ) { // trigger condition met
+        if ( slope * samples[ size_t( i ) ] > slope * triggerLevel &&
+             slope * prev <= slope * triggerLevel ) { // trigger condition met
             // check for the previous few SampleSet samples, if they are also above/below the trigger value
             // use different averaging sizes for HF, normal and LF signals
             bool triggerBefore = false;
@@ -77,7 +83,7 @@ int Triggering::searchTriggerPoint( DSOsamples &result, Dso::Slope dsoSlope, int
             }
             if ( iii ) {
                 mean /= iii;
-                triggerBefore = slope * mean < slope * triggerLevel;
+                triggerBefore = slope * mean <= slope * triggerLevel;
             }
             // check for the next few SampleSet samples, if they are also above/below the trigger value
             bool triggerAfter = false;
@@ -90,7 +96,7 @@ int Triggering::searchTriggerPoint( DSOsamples &result, Dso::Slope dsoSlope, int
                 }
                 if ( iii ) {
                     mean /= iii;
-                    triggerAfter = slope * mean > slope * triggerLevel;
+                    triggerAfter = slope * mean >= slope * triggerLevel;
                 }
             }
             // if at least triggerAverage samples before and after trig meet the condition, set trigger

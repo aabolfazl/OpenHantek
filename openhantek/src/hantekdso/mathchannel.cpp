@@ -156,10 +156,13 @@ void MathChannel::calculate( DSOsamples &result ) {
                 // for less on-screen-samples adapt the values according equation 19-4
                 double normalScreenSamples = double( result.data[ MATH ].size() ) / 2; // normally 10000
                 double a0, b1;
+                // Floored at 1: this divides, and a zero here used to be
+                // reachable whenever nothing had set the sample count yet.
+                const double onScreen = std::max( 1, scope->horizontal.dotsOnScreen() );
                 if ( mathMode == Dso::MathMode::LP10_CH1 || mathMode == Dso::MathMode::LP10_CH2 )
-                    b1 = exp( -normalScreenSamples / scope->horizontal.dotsOnScreen / 10 ); // eq. 19-4
+                    b1 = exp( -normalScreenSamples / onScreen / 10 ); // eq. 19-4
                 else
-                    b1 = exp( -normalScreenSamples / scope->horizontal.dotsOnScreen / 100 ); // eq. 19-4
+                    b1 = exp( -normalScreenSamples / onScreen / 100 ); // eq. 19-4
                 a0 = 1 - b1;
                 // filter from left to right
                 double y = average;

@@ -43,8 +43,8 @@ QWidget#iconRail {
 QWidget#inspector {
     background: @panel;
     border-left: 1px solid @line;
-    min-width: 270px;
-    max-width: 270px;
+    min-width: 286px;
+    max-width: 286px;
 }
 
 QScrollArea#inspectorScroll,
@@ -548,3 +548,77 @@ QMenu::separator {
     background: @soft;
     margin: 3px 6px;
 }
+
+QWidget#hairline { background: @soft; }
+QWidget#inspectorHeading { background: @bar; border-bottom: 1px solid @line; min-height:32px; max-height:32px; }
+QComboBox#scaleSelect { background: transparent; border: none; border-bottom: 1px solid @soft; border-radius:0; font-size:18px; min-height:28px; max-height:28px; padding-left:0; }
+QComboBox#scaleSelect::drop-down { width:14px; }
+QSlider { min-height:17px; max-height:17px; }
+
+/* Native inspector: inset channel groups and quiet controls, without heavy dividers. */
+QWidget#inspectorSectionHeading {
+    background: @panel; border: none; min-height:30px; max-height:30px;
+}
+QWidget#inspectorSectionHeading QLabel#eyebrow { font-size:11px; font-weight:600; color:@muted; }
+QWidget#channelCard { background:@bar; border:1px solid @soft; border-radius:5px; }
+QWidget#mathCard { background:transparent; border:none; }
+QWidget#inspector QComboBox {
+    background:@field; border:1px solid @soft; border-radius:4px;
+    min-height:24px; max-height:24px; padding-left:7px;
+}
+QWidget#inspector QComboBox:hover { border-color:@faint; }
+QWidget#inspector QComboBox:focus { border-color:@focus; }
+QWidget#inspector QComboBox#scaleSelect {
+    background:transparent; border:none; min-height:30px; max-height:30px;
+    font-size:20px; padding-left:0;
+}
+QWidget#inspector QComboBox:disabled { color:@faint; }
+QWidget#inspector QToolButton#miniToggle {
+    background:transparent; border:1px solid @soft; border-radius:4px;
+    padding:0 6px; min-height:24px; max-height:24px;
+}
+QWidget#inspector QToolButton#miniToggle:checked { background:@selection; color:@ink; border-color:@muted; }
+QWidget#inspector QWidget#segmented { background:@field; border:1px solid @soft; border-radius:4px; }
+QWidget#inspector QWidget#segmented QToolButton {
+    background:transparent; border:none; border-radius:3px; min-height:24px; max-height:24px;
+    padding:0 7px;
+}
+QWidget#inspector QWidget#segmented QToolButton:checked { background:@selection; color:@ink; }
+QWidget#inspector QSlider::groove:horizontal { background:@soft; border:none; height:3px; border-radius:1px; }
+QWidget#inspector QSlider::sub-page:horizontal { background:@faint; border-radius:1px; }
+QWidget#inspector QSlider::handle:horizontal { background:@ink; border:1px solid @panel; width:11px; height:11px; border-radius:6px; margin:-5px 0; }
+QLabel#liveBadge { color:@green; font-size:9px; font-weight:600; padding:2px 6px; border:none; background:transparent; }
+
+/* Consistent desktop popups: compact vectors, generous row hit targets. */
+QFrame#choicePopup { background:transparent; border:none; padding:0; }
+QListView#choiceList { background:@panel; color:@ink; border:1px solid @line; border-radius:6px; padding:4px 0; outline:none; }
+QMenu#instrumentMenu { background:@panel; border:1px solid @line; border-radius:7px; padding:5px; }
+QMenu#instrumentMenu::item { min-height:20px; padding:5px 24px 5px 10px; border-radius:4px; font-size:12px; }
+QMenu#instrumentMenu::icon { width:16px; height:16px; }
+QMenu#instrumentMenu::separator { margin:5px 8px; background:@soft; height:1px; }
+QComboBox[fixedChoice="true"] { padding:0 7px; color:@muted; }
+QComboBox[fixedChoice="true"]::drop-down { width:0px; }
+QComboBox[fixedChoice="true"]::down-arrow { image:none; width:0px; height:0px; }
+
+/* Settings: a quiet native sidebar, compact forms and vector navigation. */
+QDialog#settingsDialog { background:@panel; }
+QWidget#settingsSidebar { background:@bg; border-right:1px solid @soft; }
+QListWidget#settingsNavigation { background:transparent; border:none; outline:none; }
+QListWidget#settingsNavigation::item { border:none; border-radius:5px; padding:0 8px; color:@muted; }
+QListWidget#settingsNavigation::item:selected { background:@selection; color:@ink; }
+QListWidget#settingsNavigation::item:hover { background:@soft; }
+QDialog#settingsDialog QScrollArea, QDialog#settingsDialog QScrollArea > QWidget > QWidget { background:@panel; border:none; }
+QLabel#settingsTitle { font-size:20px; font-weight:600; }
+QLabel#settingsHint { color:@muted; font-size:11px; }
+QDialog#settingsDialog QGroupBox { background:transparent; border:1px solid @soft; border-radius:7px; margin-top:10px; padding:12px 13px 10px; font-size:12px; font-weight:600; }
+QDialog#settingsDialog QGroupBox::title { subcontrol-origin:margin; subcontrol-position:top left; left:12px; padding:0 5px; color:@ink; }
+QDialog#settingsDialog QGroupBox QLabel, QDialog#settingsDialog QCheckBox { font-size:12px; font-weight:400; }
+QDialog#settingsDialog QLabel#settingsHint { font-size:11px; color:@muted; }
+QDialog#settingsDialog QComboBox, QDialog#settingsDialog QAbstractSpinBox { border-radius:4px; min-height:26px; max-height:26px; font-size:12px; }
+QDialog#settingsDialog QPushButton { background:@raised; color:@ink; border:1px solid @line; border-radius:5px; padding:5px 12px; min-width:44px; font-size:12px; }
+QDialog#settingsDialog QPushButton:hover { background:@selection; }
+QDialog#settingsDialog QPushButton:pressed { background:@soft; }
+QDialog#settingsDialog QPushButton:default { background:@selection; border-color:@focus; }
+QDialog#settingsDialog QCheckBox { spacing:8px; min-height:24px; }
+QDialog#settingsDialog QCheckBox::indicator { width:15px; height:15px; border:1px solid @line; border-radius:4px; background:@field; }
+QDialog#settingsDialog QCheckBox::indicator:checked { background:@selection; border-color:@muted; image:url(:/style/tick-@variant.svg); }

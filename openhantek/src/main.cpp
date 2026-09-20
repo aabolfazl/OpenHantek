@@ -53,11 +53,9 @@
 
 // GUI
 #include "mainwindow.h"
-#include "ui/instrumenttheme.h"
 #include "selectdevice/selectsupporteddevice.h"
-
-// OpenGL setup
-#include "glscope.h"
+#include "ui/instrumenttheme.h"
+#include <QFontDatabase>
 
 #include "OH_VERSION.h"
 
@@ -90,10 +88,10 @@ int main( int argc, char *argv[] ) {
     QCoreApplication::setApplicationVersion( VERSION );
 
     bool demoMode = false;
+#ifdef OPENHANTEK_UI_CHECKS
+    bool verifyWorkspace = false;
+#endif
     bool autoConnect = true;
-    bool useGLES = false;
-    bool useGLSL120 = false;
-    bool useGLSL150 = false;
     bool useLocale = true;       // the command line option
     bool doNotTranslate = false; // the persistent option
     bool resetSettings = false;
@@ -159,16 +157,14 @@ int main( int argc, char *argv[] ) {
         QCommandLineOption demoModeOption( { "d", "demoMode" },
                                            QCoreApplication::translate( "main", "Demo mode without scope HW" ) );
         p.addOption( demoModeOption );
-        QCommandLineOption useGlesOption( { "e", "useGLES" },
-                                          QCoreApplication::translate( "main", "Use OpenGL ES instead of OpenGL" ) );
+#ifdef OPENHANTEK_UI_CHECKS
+        p.addOption( QCommandLineOption( "verify-workspace", "Run the demo workspace integration checks and exit" ) );
+#endif
         QCommandLineOption noAutoConnectOption( "noAutoConnect",
                                                 QCoreApplication::translate( "main", "Do not connect automatically" ) );
         p.addOption( noAutoConnectOption );
-        p.addOption( useGlesOption );
-        QCommandLineOption useGLSL120Option( "useGLSL120", QCoreApplication::translate( "main", "Force OpenGL SL version 1.20" ) );
-        p.addOption( useGLSL120Option );
-        QCommandLineOption useGLSL150Option( "useGLSL150", QCoreApplication::translate( "main", "Force OpenGL SL version 1.50" ) );
-        p.addOption( useGLSL150Option );
+        // --useGLES / --useGLSL120 / --useGLSL150 are gone with the OpenGL
+        // renderer they selected.
         QCommandLineOption intOption( { "i", "international" },
                                       QCoreApplication::translate( "main", "Show the international interface, do not translate" ) );
         p.addOption( intOption );
@@ -183,8 +179,7 @@ int main( int argc, char *argv[] ) {
         p.addOption( sizeOption );
         QCommandLineOption weightOption(
             { "w", "weight" },
-            QString( QCoreApplication::translate( "main", "Set the font weight (default = %1)" ) )
-                .arg( fontWeight ),
+            QString( QCoreApplication::translate( "main", "Set the font weight (default = %1)" ) ).arg( fontWeight ),
             QCoreApplication::translate( "main", "Weight" ) );
         p.addOption( weightOption );
         QCommandLineOption condensedOption(
@@ -211,6 +206,11 @@ int main( int argc, char *argv[] ) {
         if ( p.isSet( configFileOption ) )
             configFileName = p.value( "config" );
         demoMode = p.isSet( demoModeOption );
+#ifdef OPENHANTEK_UI_CHECKS
+        verifyWorkspace = p.isSet( "verify-workspace" );
+        if ( verifyWorkspace )
+            demoMode = true;
+#endif
         autoConnect = !p.isSet( noAutoConnectOption );
         if ( p.isSet( fontOption ) )
             font = p.value( "font" );
@@ -220,9 +220,6 @@ int main( int argc, char *argv[] ) {
             fontWeight = p.value( "weight" ).toInt();
         if ( p.isSet( condensedOption ) ) // allow range from UltraCondensed (50) to UltraExpanded (200)
             condensed = qBound( 50, p.value( "condensed" ).toInt(), 200 );
-        useGLES = p.isSet( useGlesOption );
-        useGLSL120 = p.isSet( useGLSL120Option );
-        useGLSL150 = p.isSet( useGLSL150Option );
         useLocale = !p.isSet( intOption );
         if ( p.isSet( verboseOption ) )
             verboseLevel = p.value( "verbose" ).toInt();
@@ -424,9 +421,9 @@ int main( int argc, char *argv[] ) {
             new DeviceReconnectionSupervisor( context, &dsoControl, scopeDevice, verboseLevel, &openHantekApplication ) );
         QObject::connect( QCoreApplication::instance(), &QCoreApplication::aboutToQuit, reconnectSupervisor.get(),
                           [ &reconnectSupervisor ]() { reconnectSupervisor->setClosing(); } );
-        QObject::connect( &dsoControl, &HantekDsoControl::communicationError, reconnectSupervisor.get(),
-                          [ &reconnectSupervisor ]() { reconnectSupervisor->handleDeviceDisconnected( false ); },
-                          Qt::QueuedConnection );
+        QObject::connect(
+            &dsoControl, &HantekDsoControl::communicationError, reconnectSupervisor.get(),
+            [ &reconnectSupervisor ]() { reconnectSupervisor->handleDeviceDisconnected( false ); }, Qt::QueuedConnection );
     }
 
     const Dso::ControlSpecification *spec = model->spec();
@@ -474,46 +471,11 @@ int main( int argc, char *argv[] ) {
     QObject::connect( &postProcessing, &PostProcessing::processingFinished, &exportRegistry, &ExporterRegistry::input,
                       Qt::DirectConnection );
 
-    if ( verboseLevel )
-        qDebug() << startupTime.elapsed() << "ms:"
-                 << "setup OpenGL";
-
-    // set appropriate OpenGLSL version
-    // some not so new intel graphic driver report a very conservative version
-    // even if they deliver OpenGL 4.x functions
-    // e.g. debian buster -> "2.1 Mesa 18.3.6"
-    // Standard W10 installation -> "OpenGL ES 2.0 (ANGLE 2.1.0.57ea533f79a7)"
-    // MacOS supports OpenGL 4.4 since 2011, 3.3 before
-
-    // This is the default setting for Mesa (Linux, FreeBSD)
-    QString GLSLversion = GLSL120;
-
-#if defined( Q_OS_MAC )
-    // macOS will hand out a 4.1 core profile, but its core profile grants no
-    // multisampling and clamps glLineWidth to 1.0, so a diagonal trace comes
-    // out as a thin staircase. The 2.1 compatibility context supports
-    // GL_LINE_SMOOTH and wide lines, which is what a scope trace needs, so it
-    // is the better renderer here despite being the older one.
-    GLSLversion = GLSL120;
-#elif defined( Q_PROCESSOR_ARM )
-    // Raspberry Pi crashes with OpenGL, use OpenGLES
-    GLSLversion = GLES100;
-#endif
-
-    // some fresh W10 installations announce this
-    // "OpenGL ES 2.0 (ANGLE ...)"
-    if ( QRegularExpression( "OpenGL ES " ).match( GlScope::getOpenGLversion() ).hasMatch() )
-        GLSLversion = GLES100; // set as default
-
-    // override default with command line option
-    if ( useGLES ) // 1st priority
-        GLSLversion = GLES100;
-    else if ( useGLSL120 ) // next
-        GLSLversion = GLSL120;
-    else if ( useGLSL150 ) // least prio
-        GLSLversion = GLSL150;
-
-    GlScope::useOpenGLSLversion( GLSLversion ); // prepare the OpenGL renderer
+    // No OpenGL setup here any more. The scope is drawn with QPainter, and the
+    // probe that used to pick a GLSL version created a context before the
+    // platform screen was ready - QScreen::handle() came back null inside
+    // QCocoaGLContext::updateSurfaceFormat() and took the process down on
+    // startup.
 
     //////// Prepare visual appearance ////////
     // prepare the font size, style and theme settings for the scope application
@@ -521,14 +483,16 @@ int main( int argc, char *argv[] ) {
     settings.scope.doNotTranslate = doNotTranslate;
     settings.view.styleFusion = styleFusion;
     settings.view.theme = theme;
-    QFont appFont = openHantekApplication.font();
+    settings.view.reducedMotion = QSettings().value( "view/reducedMotion", settings.view.reducedMotion ).toBool();
+    QFont appFont = QFontDatabase::systemFont( QFontDatabase::GeneralFont );
     if ( 0 == fontSize ) {                               // option -s0 -> use system font size
         fontSize = qBound( 6, appFont.pointSize(), 24 ); // values < 6 do not scale correctly
     }
     // remember the actual size and weight setting
     settings.view.fontSize = fontSize;
     settings.view.fontWeight = fontWeight;
-    appFont.setFamily( font ); // Fusion (or Windows) style + Arial (default) -> fit on small screen (Y >= 720)
+    if ( font != defaultFont )
+        appFont.setFamily( font );
     appFont.setStretch( condensed );
     appFont.setPointSize( fontSize ); // scales the widgets accordingly
     appFont.setWeight( (QFont::Weight)fontWeight );
@@ -554,6 +518,15 @@ int main( int argc, char *argv[] ) {
     QObject::connect( &exportRegistry, &ExporterRegistry::exporterStatusChanged, &openHantekMainWindow,
                       &MainWindow::exporterStatusChanged );
     openHantekMainWindow.show();
+#ifdef OPENHANTEK_UI_CHECKS
+    if ( verifyWorkspace ) {
+        settings.alwaysSave = false;
+        QTimer::singleShot( 1200, &openHantekMainWindow, [ & ] {
+            extern int runWorkspaceSmoke( MainWindow *, DsoSettings *, ExporterRegistry * );
+            QCoreApplication::exit( runWorkspaceSmoke( &openHantekMainWindow, &settings, &exportRegistry ) );
+        } );
+    }
+#endif
 
     // Development aid: let the UI settle, grab the window into a PNG and quit.
     // Used to iterate on the look of the GUI without a human in the loop.

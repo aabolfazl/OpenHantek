@@ -13,13 +13,20 @@
 #include "dockwindows.h"
 #include "documents.h"
 #include "dsomodel.h"
-#include "dsowidget.h"
-#include "ui/instrumentshell.h"
+#include "exporting/exportcsv.h"
 #include "exporting/exporterinterface.h"
 #include "exporting/exporterregistry.h"
+#include "exporting/exportjson.h"
 #include "hantekdsocontrol.h"
+#include "post/ppresult.h"
+#include "ui/inspector.h"
+#include "ui/instrumentshell.h"
+#include "ui/instrumentwidgets.h"
+#include "ui/scopecanvas.h"
 #include "usb/scopedevice.h"
 #include "viewconstants.h"
+#include <algorithm>
+#include <cmath>
 
 #include "dsosettings.h"
 
@@ -63,12 +70,12 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     QList< QKeySequence > shortcuts; // provide multiple shortcuts for ui->actionSampling.
     // 1st entry in list is shown as shortcut in menu
 #ifdef Q_OS_WIN
-    shortcuts << QKeySequence( Qt::Key::Key_S ); // WIN: <space> can be grabbed by buttons, e.g. CH1
+    shortcuts << QKeySequence( Qt::Key::Key_Space );
 #endif
     shortcuts << QKeySequence( Qt::Key::Key_Space );
     shortcuts << QKeySequence( Qt::Key::Key_Pause );
 #ifndef Q_OS_WIN
-    shortcuts << QKeySequence( Qt::Key::Key_S ); // else put this shortcut at the end of the list
+
 #endif
     ui->actionSampling->setShortcuts( shortcuts );
     if ( dsoSettings->scope.toolTipVisible )
@@ -132,7 +139,7 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     ui->actionAboutQt->setToolTip( tr( "Show info about Qt" ) );
 
     // Window title
-    setWindowIcon( QIcon( ":/images/OpenHantek.svg" ) );
+    setWindowIcon( QIcon( ":/images/OpenHantek.png" ) );
     setWindowTitle( dsoControl->getDevice()->isRealHW()
                         ? tr( "OpenHantek6022 (%1) - Device %2 (FW%3)" )
                               .arg( QString::fromStdString( VERSION ), dsoControl->getModel()->name )
@@ -151,31 +158,31 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     action = new QAction( QIcon( iconPath + "clone.svg" ), tr( "&Hardcopy" ), this );
     action->setToolTip( tr( "Make an immediate (printable) hardcopy of the display and save it into the current directory" ) );
     connect( action, &QAction::triggered, this, [ this ]() {
-        dsoWidget->switchToPrintColors();
-        QTimer::singleShot( 20, this, [ this ]() { screenShot( HARDCOPY, true ); } );
+        QTimer::singleShot( 20, this,[ this ]() { screenShot( HARDCOPY, true ); } );
     } );
     ui->menuExport->addAction( action );
 
     ui->menuExport->addSeparator();
 
     action = new QAction( QIcon( iconPath + "save_as.svg" ), tr( "Save Screenshot As .." ), this );
+    action->setObjectName( "saveWindowImage" );
     action->setToolTip( tr( "Make a screenshot of the program window and define the storage location" ) );
     connect( action, &QAction::triggered, this, [ this ]() { screenShot( SCREENSHOT ); } );
     ui->menuExport->addAction( action );
 
     action = new QAction( QIcon( iconPath + "save_as.svg" ), tr( "Save Hardcopy As .." ), this );
+    action->setObjectName( "savePlotImage" );
     action->setToolTip( tr( "Make a (printable) hardcopy of the display and define the storage location" ) );
     connect( action, &QAction::triggered, this, [ this ]() {
-        dsoWidget->switchToPrintColors();
-        QTimer::singleShot( 20, this, [ this ]() { screenShot( HARDCOPY ); } );
+        QTimer::singleShot( 20, this,[ this ]() { screenShot( HARDCOPY ); } );
     } );
     ui->menuExport->addAction( action );
 
     action = new QAction( QIcon( iconPath + "print.svg" ), tr( "&Print Screen .." ), this );
+    action->setObjectName( "printPlot" );
     action->setToolTip( tr( "Send the hardcopy to a printer" ) );
     connect( action, &QAction::triggered, this, [ this ]() {
-        dsoWidget->switchToPrintColors();
-        QTimer::singleShot( 20, this, [ this ]() { screenShot( PRINTER ); } );
+        QTimer::singleShot( 20, this,[ this ]() { screenShot( PRINTER ); } );
     } );
     ui->menuExport->addAction( action );
 
@@ -224,8 +231,8 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
 
     // The instrument workspace replaces the dock layout: title bar, tool bar,
     // icon rail, plot column, inspector and status strip in one widget.
-    instrumentShell = new InstrumentShell( scope, &dsoSettings->view, spec, dsoSettings->deviceName,
-                                           !dsoControl->getDevice()->isRealHW(), this );
+    instrumentShell =
+        new InstrumentShell( scope, &dsoSettings->view, spec, dsoSettings->deviceName, !dsoControl->getDevice()->isRealHW(), this );
     setCentralWidget( instrumentShell );
     ui->toolBar->setVisible( false ); // the shell draws its own tool bar
     // The shell ends in its own status strip, so Qt's would be a second, empty
@@ -233,10 +240,7 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     statusBar()->setSizeGripEnabled( false );
     statusBar()->setFixedHeight( 0 );
 
-    dsoWidget = new DsoWidget( &dsoSettings->scope, &dsoSettings->view, spec, this );
-    dsoWidget->hide();
-
-    deviceCommandWidgets = { voltageDock, horizontalDock, triggerDock, spectrumDock, dsoWidget };
+    deviceCommandWidgets = { voltageDock, horizontalDock, triggerDock, spectrumDock, instrumentShell };
     deviceCommandActions = { ui->actionOpen, ui->actionSampling, ui->actionRefresh, ui->actionCalibrateOffset,
                              ui->actionManualCommand };
 
@@ -299,23 +303,17 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     // Connect signals to DSO controller and widget
     connect( horizontalDock, &HorizontalDock::samplerateChanged, dsoControl,
              [ dsoControl, this ]() { dsoControl->setSamplerate( dsoSettings->scope.horizontal.samplerate ); } );
-    connect( horizontalDock, &HorizontalDock::samplerateChanged, dsoWidget,
-             [ this ]() { dsoWidget->updateSamplerate( dsoSettings->scope.horizontal.samplerate ); } );
     connect( horizontalDock, &HorizontalDock::timebaseChanged, triggerDock, &TriggerDock::timebaseChanged );
     connect( horizontalDock, &HorizontalDock::timebaseChanged, dsoControl,
              [ dsoControl, this ]() { dsoControl->setRecordTime( dsoSettings->scope.horizontal.timebase * DIVS_TIME ); } );
-    connect( horizontalDock, &HorizontalDock::timebaseChanged, dsoWidget,
-             [ this ]() { dsoWidget->updateTimebase( dsoSettings->scope.horizontal.timebase ); } );
-    connect( spectrumDock, &SpectrumDock::frequencybaseChanged, dsoWidget,
-             [ this ]( double frequencybase ) { dsoWidget->updateFrequencybase( frequencybase ); } );
     connect( dsoControl, &HantekDsoControl::samplerateCalculated, horizontalDock,
              [ this, horizontalDock, spectrumDock ]( double samplerate, unsigned oversample ) {
+                 Q_UNUSED( oversample )
                  // The timebase was set, let's adapt the samplerate accordingly
                  dsoSettings->scope.horizontal.samplerate = samplerate;
                  horizontalDock->setSamplerate( samplerate );
                  spectrumDock->setSamplerate( samplerate ); // mind the Nyquest frequency
-                 dsoWidget->updateSamplerate( samplerate );
-                 dsoWidget->updateOversample( oversample );
+                 instrumentShell->setSamplerate( samplerate );
              } );
     connect( horizontalDock, &HorizontalDock::calfreqChanged, dsoControl,
              [ dsoControl, this ]() { dsoControl->setCalFreq( dsoSettings->scope.horizontal.calfreq ); } );
@@ -325,7 +323,6 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     } );
 
     connect( triggerDock, &TriggerDock::modeChanged, dsoControl, &HantekDsoControl::setTriggerMode );
-    connect( triggerDock, &TriggerDock::modeChanged, dsoWidget, &DsoWidget::updateTriggerMode );
     connect( triggerDock, &TriggerDock::modeChanged, horizontalDock, &HorizontalDock::triggerModeChanged );
     connect( triggerDock, &TriggerDock::modeChanged, this, [ this ]( Dso::TriggerMode mode ) {
         ui->actionRefresh->setVisible( Dso::TriggerMode::ROLL == mode && dsoSettings->scope.horizontal.samplerate < 10e3 );
@@ -334,13 +331,9 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
         ui->actionRefresh->setVisible( Dso::TriggerMode::ROLL == dsoSettings->scope.trigger.mode && samplerate < 10e3 );
     } );
     connect( triggerDock, &TriggerDock::sourceChanged, dsoControl, &HantekDsoControl::setTriggerSource );
-    connect( triggerDock, &TriggerDock::sourceChanged, dsoWidget, &DsoWidget::updateTriggerSource );
     connect( triggerDock, &TriggerDock::smoothChanged, dsoControl, &HantekDsoControl::setTriggerSmooth );
-    // should we send the smooth mode also to dsoWidget?
     connect( triggerDock, &TriggerDock::slopeChanged, dsoControl, &HantekDsoControl::setTriggerSlope );
-    connect( triggerDock, &TriggerDock::slopeChanged, dsoWidget, &DsoWidget::updateTriggerSlope );
-    connect( dsoWidget, &DsoWidget::triggerPositionChanged, dsoControl, &HantekDsoControl::setTriggerPosition );
-    connect( dsoWidget, &DsoWidget::triggerLevelChanged, dsoControl, &HantekDsoControl::setTriggerLevel );
+    // Trigger position and level reach dsoControl from ScopeCanvas below.
 
     auto usedChanged = [ this, dsoControl, spec ]( ChannelID channel, unsigned channelMask ) {
         if ( channel > spec->channels )
@@ -361,7 +354,6 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     connect( voltageDock, &VoltageDock::usedChannelChanged, usedChanged );
     connect( spectrumDock, &SpectrumDock::usedChannelChanged, usedChanged );
 
-    connect( voltageDock, &VoltageDock::modeChanged, dsoWidget, &DsoWidget::updateMathMode );
     connect( voltageDock, &VoltageDock::gainChanged, dsoControl, [ dsoControl, spec ]( ChannelID channel, double gain ) {
         if ( channel > spec->channels )
             return;
@@ -377,17 +369,12 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
             return;
         dsoControl->setChannelInverted( channel, inverted );
     } );
-    connect( voltageDock, &VoltageDock::couplingChanged, dsoWidget, &DsoWidget::updateVoltageCoupling );
     connect( voltageDock, &VoltageDock::couplingChanged, dsoControl,
              [ dsoControl, spec ]( ChannelID channel, Dso::Coupling coupling ) {
                  if ( channel > spec->channels )
                      return;
                  dsoControl->setCoupling( channel, coupling );
              } );
-    connect( voltageDock, &VoltageDock::gainChanged, dsoWidget, &DsoWidget::updateVoltageGain );
-    connect( voltageDock, &VoltageDock::usedChannelChanged, dsoWidget, &DsoWidget::updateVoltageUsed );
-    connect( spectrumDock, &SpectrumDock::usedChannelChanged, dsoWidget, &DsoWidget::updateSpectrumUsed );
-    connect( spectrumDock, &SpectrumDock::magnitudeChanged, dsoWidget, &DsoWidget::updateSpectrumMagnitude );
 
     // Started/stopped signals from oscilloscope
     connect( dsoControl, &HantekDsoControl::showSamplingStatus, this, [ this ]( bool enabled ) {
@@ -411,13 +398,185 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     connect( dsoControl, &HantekDsoControl::samplerateLimitsChanged, horizontalDock, &HorizontalDock::setSamplerateLimits );
     connect( dsoControl, &HantekDsoControl::samplerateSet, horizontalDock, &HorizontalDock::setSamplerateSteps );
 
+    // The workspace is connected to the existing acquisition/analysis pipeline.
+    // Backend commands use the controller as receiver, preserving queued thread delivery.
+    auto *inspector = instrumentShell->inspectorPanel();
+    auto *canvas = instrumentShell->canvas();
+    connect( inspector, &Inspector::demoWaveformChanged, dsoControl, &HantekDsoControl::setDemoWaveform );
+    connect( instrumentShell, &InstrumentShell::runStopRequested, ui->actionSampling, &QAction::trigger );
+    connect( dsoControl, &HantekDsoControl::showSamplingStatus, instrumentShell, &InstrumentShell::setSampling );
+    instrumentShell->setSampling( dsoControl->isSamplingUI() );
+    connect( instrumentShell, &InstrumentShell::singleRequested, this, [ dsoControl, scope, inspector ] {
+        scope->trigger.mode = Dso::TriggerMode::SINGLE;
+        inspector->setTriggerMode( scope->trigger.mode );
+        QMetaObject::invokeMethod(
+            dsoControl,
+            [ dsoControl ] {
+                dsoControl->setTriggerMode( Dso::TriggerMode::SINGLE );
+                dsoControl->enableSamplingUI( true );
+                dsoControl->restartSampling();
+            },
+            Qt::QueuedConnection );
+    } );
+    connect( inspector, &Inspector::usedChannelChanged, dsoControl, [ dsoControl, scope, spec ]( ChannelID, unsigned ) {
+        const bool math = scope->voltage[ spec->channels ].used;
+        for ( ChannelID ch = 0; ch < spec->channels; ++ch )
+            dsoControl->setChannelUsed( ch, math || scope->anyUsed( ch ) );
+    } );
+    connect( inspector, &Inspector::usedChannelChanged, instrumentShell, &InstrumentShell::updateChannelChrome );
+    connect( inspector, &Inspector::gainChanged, dsoControl, [ dsoControl, spec ]( ChannelID ch, double gain ) {
+        if ( ch < spec->channels )
+            dsoControl->setGain( ch, gain );
+    } );
+    connect( inspector, &Inspector::gainChanged, instrumentShell, &InstrumentShell::updateChannelChrome );
+    connect( inspector, &Inspector::gainChanged, inspector, [ inspector ] { inspector->updateTriggerLevel(); } );
+    connect( inspector, &Inspector::probeAttnChanged, dsoControl, &HantekDsoControl::setProbe );
+    connect( inspector, &Inspector::invertedChanged, dsoControl, &HantekDsoControl::setChannelInverted );
+    connect( inspector, &Inspector::couplingChanged, dsoControl, &HantekDsoControl::setCoupling );
+    connect( inspector, &Inspector::triggerModeChanged, dsoControl, &HantekDsoControl::setTriggerMode );
+    connect( inspector, &Inspector::triggerSlopeChanged, dsoControl, &HantekDsoControl::setTriggerSlope );
+    connect( inspector, &Inspector::triggerSourceChanged, dsoControl, &HantekDsoControl::setTriggerSource );
+    connect( inspector, &Inspector::triggerLevelChanged, dsoControl, &HantekDsoControl::setTriggerLevel );
+    connect( inspector, &Inspector::triggerLevelChanged, canvas, [ canvas ] { canvas->update(); } );
+    connect( canvas, &ScopeCanvas::triggerPositionChanged, dsoControl, &HantekDsoControl::setTriggerPosition );
+    connect( canvas, &ScopeCanvas::triggerLevelChanged, dsoControl, &HantekDsoControl::setTriggerLevel );
+    connect( instrumentShell, &InstrumentShell::triggerCentered, dsoControl,
+             [ dsoControl ] { dsoControl->setTriggerPosition( .5 ); } );
+    auto timebaseSelected = [ this, scope, dsoControl ]( double value ) {
+        scope->horizontal.timebase = value;
+        instrumentShell->setTimebase( value );
+        QMetaObject::invokeMethod(
+            dsoControl, [ dsoControl, value ] { dsoControl->setRecordTime( value * DIVS_TIME ); }, Qt::QueuedConnection );
+    };
+    connect( inspector, &Inspector::timebaseSelected, this, timebaseSelected );
+    connect( instrumentShell, &InstrumentShell::timebaseSelected, this, timebaseSelected );
+    connect( inspector, &Inspector::samplerateChanged, dsoControl, &HantekDsoControl::setSamplerate );
+    connect( dsoControl, &HantekDsoControl::samplerateCalculated, instrumentShell, &InstrumentShell::setSamplerate );
+    connect( instrumentShell, &InstrumentShell::cursorsToggled, ui->actionMeasure, &QAction::setChecked );
+    connect( ui->actionMeasure, &QAction::toggled, instrumentShell, [ this ]( bool on ) {
+        if ( dsoSettings->view.cursorsVisible != on )
+            instrumentShell->setCursors( on );
+        instrumentShell->canvas()->update();
+    } );
+    connect( ui->actionZoom, &QAction::toggled, instrumentShell, [ this ]( bool on ) {
+        dsoSettings->view.zoom = on;
+        instrumentShell->syncSettings();
+    } );
+    connect( ui->actionPhosphor, &QAction::toggled, canvas, [ canvas ] { canvas->update(); } );
+    connect( ui->actionHistogram, &QAction::toggled, canvas, [ canvas ] { canvas->update(); } );
+    connect( instrumentShell, &InstrumentShell::settingsRequested, ui->actionSettings, &QAction::trigger );
+    // A standalone popup is required: a menu attached to the native macOS
+    // menu bar cannot also be popped up by a toolbar button.
+    auto *exportPopup = InstrumentUi::popupMenu( this );
+    QAction *svgExport = new QAction( InstrumentUi::vectorIcon( "file" ), tr( "Vector plot…	SVG" ), this );
+    ui->menuExport->insertAction( ui->menuExport->actions().first(), svgExport );
+    connect( svgExport, &QAction::triggered, this, [ this, canvas ] {
+        QString path = QFileDialog::getSaveFileName( this, tr( "Export vector plot" ), "OpenHantek.svg",
+                                                     tr( "Scalable vector graphics (*.svg)" ) );
+        if ( path.isEmpty() )
+            return;
+        if ( !path.endsWith( ".svg", Qt::CaseInsensitive ) )
+            path += ".svg";
+        if ( !canvas->exportSvg( path ) )
+            QMessageBox::warning( this, tr( "Export failed" ), tr( "Could not write the selected file." ) );
+    } );
+    exportPopup->addAction( svgExport );
+    auto addImageAction = [ & ]( const char *id, const QString &title, const QString &icon ) {
+        auto *original = findChild< QAction * >( id );
+        auto *entry = exportPopup->addAction( InstrumentUi::vectorIcon( icon ), title );
+        connect( entry, &QAction::triggered, original, &QAction::trigger );
+    };
+    addImageAction( "savePlotImage", tr( "Plot image…\tPNG / PDF" ), "image" );
+    addImageAction( "saveWindowImage", tr( "Window image…\tPNG / PDF" ), "panel" );
+    exportPopup->addSeparator();
+    auto *csv = exportPopup->addAction( InstrumentUi::vectorIcon( "table" ), tr( "Capture data…\tCSV" ) );
+    auto *json = exportPopup->addAction( InstrumentUi::vectorIcon( "code" ), tr( "Capture data…\tJSON" ) );
+    connect( csv, &QAction::triggered, this, [ this, canvas ] {
+        if ( !canvas->data() )
+            return;
+        ExporterCSV snapshot;
+        snapshot.create( this->exporterRegistry );
+        snapshot.samples( canvas->data() );
+        snapshot.save();
+    } );
+    connect( json, &QAction::triggered, this, [ this, canvas ] {
+        if ( !canvas->data() )
+            return;
+        ExporterJSON snapshot;
+        snapshot.create( this->exporterRegistry );
+        snapshot.samples( canvas->data() );
+        snapshot.save();
+    } );
+    connect( exportPopup, &QMenu::aboutToShow, this, [ canvas, csv, json, svgExport ] {
+        const bool ready = bool( canvas->data() );
+        csv->setEnabled( ready );
+        json->setEnabled( ready );
+        svgExport->setEnabled( ready );
+    } );
+    exportPopup->addSeparator();
+    addImageAction( "printPlot", tr( "Print plot…" ), "print" );
+    instrumentShell->setExportMenu( exportPopup );
+    connect( instrumentShell, &InstrumentShell::autoSetupRequested, this,
+             [ this, dsoControl, scope, spec, canvas, timebaseSelected ] {
+                 auto data = canvas->data();
+                 if ( !data )
+                     return;
+                 for ( ChannelID ch = 0; ch < spec->channels && ch < data->channelCount(); ++ch ) {
+                     if ( !scope->voltage[ ch ].used )
+                         continue;
+                     const auto *d = data->data( ch );
+                     const double desired = std::max( .02, ( d->vmax - d->vmin ) / 4.0 ) / scope->voltage[ ch ].probeAttn;
+                     auto it = std::lower_bound( scope->gainSteps.begin(), scope->gainSteps.end(), desired );
+                     scope->voltage[ ch ].gainStepIndex =
+                         unsigned( std::min( size_t( it - scope->gainSteps.begin() ), scope->gainSteps.size() - 1 ) );
+                     scope->voltage[ ch ].offset = ( ch == 0 ? 1.7 : -1.7 ) - ( d->vmax + d->vmin ) / 2 / scope->gain( ch );
+                     scope->voltage[ ch ].offset = std::clamp( scope->voltage[ ch ].offset, -3.5, 3.5 );
+                     scope->voltage[ ch ].trigger = ( d->vmax + d->vmin ) / 2;
+                     const double gain = scope->gain( ch ), level = scope->voltage[ ch ].trigger;
+                     QMetaObject::invokeMethod(
+                         dsoControl,
+                         [ dsoControl, ch, gain, level ] {
+                             dsoControl->setGain( ch, gain );
+                             dsoControl->setTriggerLevel( ch, level );
+                         },
+                         Qt::QueuedConnection );
+                 }
+                 scope->trigger.position = .5;
+                 scope->trigger.mode = Dso::TriggerMode::AUTO;
+                 scope->trigger.source = scope->voltage[ 0 ].used ? 0 : 1;
+                 scope->trigger.slope = Dso::Slope::Positive;
+                 const double frequency = data->data( scope->trigger.source )->frequency;
+                 if ( frequency > 0 && std::isfinite( frequency ) ) {
+                     const double wanted = .5 / frequency;
+                     const double exponent = std::pow( 10, std::floor( std::log10( wanted ) ) );
+                     const double mantissa = wanted / exponent;
+                     timebaseSelected( std::clamp( ( mantissa <= 1   ? 1
+                                                     : mantissa <= 2 ? 2
+                                                     : mantissa <= 5 ? 5
+                                                                     : 10 ) *
+                                                       exponent,
+                                                   1e-6, 1.0 ) );
+                 }
+                 QMetaObject::invokeMethod(
+                     dsoControl,
+                     [ dsoControl, scope ] {
+                         dsoControl->setTriggerPosition( .5 );
+                         dsoControl->setTriggerSource( scope->trigger.source );
+                         dsoControl->setTriggerSlope( Dso::Slope::Positive );
+                         dsoControl->setTriggerMode( Dso::TriggerMode::AUTO );
+                     },
+                     Qt::QueuedConnection );
+                 dsoSettings->view.zoom = false;
+                 instrumentShell->syncSettings();
+             } );
+    connect( this, &MainWindow::settingsLoaded, instrumentShell, &InstrumentShell::syncSettings );
+
     // Load settings to GUI
     connect( this, &MainWindow::settingsLoaded, voltageDock, &VoltageDock::loadSettings );
     connect( this, &MainWindow::settingsLoaded, horizontalDock, &HorizontalDock::loadSettings );
     connect( this, &MainWindow::settingsLoaded, spectrumDock, &SpectrumDock::loadSettings );
     connect( this, &MainWindow::settingsLoaded, triggerDock, &TriggerDock::loadSettings );
     connect( this, &MainWindow::settingsLoaded, dsoControl, &HantekDsoControl::applySettings );
-    connect( this, &MainWindow::settingsLoaded, dsoWidget, &DsoWidget::updateSlidersSettings );
 
     connect( ui->actionOpen, &QAction::triggered, this, [ this, spec ]() {
         QString configFileName = QFileDialog::getOpenFileName( this, tr( "Open file" ), "", tr( "Settings (*.conf)" ), nullptr,
@@ -429,12 +588,8 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
 
             emit settingsLoaded( &dsoSettings->scope, spec );
 
-            dsoWidget->updateTimebase( dsoSettings->scope.horizontal.timebase );
-
-            for ( ChannelID channel = 0; channel < spec->channels; ++channel ) {
-                dsoWidget->updateVoltageUsed( channel, dsoSettings->scope.voltage[ channel ].used );
-                dsoWidget->updateSpectrumUsed( channel, dsoSettings->scope.spectrum[ channel ].used );
-            }
+            instrumentShell->setTimebase( dsoSettings->scope.horizontal.timebase );
+            instrumentShell->updateChannelChrome();
         }
     } );
 
@@ -463,6 +618,8 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
         dsoSettings->mainWindowState = saveState();
 
         DsoConfigDialog *configDialog = new DsoConfigDialog( dsoSettings, this );
+        connect( configDialog, &DsoConfigDialog::appearancePreview, instrumentShell, &InstrumentShell::setDarkMode );
+        connect( configDialog, &DsoConfigDialog::settingsApplied, instrumentShell, &InstrumentShell::syncSettings );
         configDialog->setModal( true );
         configDialog->show();
     } );
@@ -496,7 +653,9 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
         else
             ui->actionZoom->setStatusTip( tr( "Show magnified scope" ) );
 
-        dsoWidget->updateZoom( enabled );
+        // The zoom window itself lives in the overview strip and the canvas,
+        // both of which read view.zoom; a repaint is all they need.
+        instrumentShell->canvas()->refreshHandles();
     } );
     ui->actionZoom->setChecked( dsoSettings->view.zoom );
 
@@ -508,7 +667,7 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
         else
             ui->actionMeasure->setStatusTip( tr( "Show measurements" ) );
 
-        dsoWidget->updateCursorGrid( enabled );
+        instrumentShell->setCursors( enabled );
     } );
     ui->actionMeasure->setChecked( dsoSettings->view.cursorsVisible );
 
@@ -539,10 +698,10 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
 
                 + deviceSpec // "DEVICE (SERIALNUMBER) FW_VERSION" or "Demo Mode"
 
-                + tr( "<p>Graphic: %1 - GLSL version %2</p>"
-                      "<p>Qt version: %3</p>" )
-                      .arg( GlScope::getOpenGLversion(), GlScope::getGLSLversion(), // graphic info
-                            qVersion() ) +                                          // Qt lib version info
+                // The OpenGL and GLSL versions used to be reported here; the
+                // scope is drawn with QPainter now, so there is no GL context
+                // to name.
+                + tr( "<p>Qt version: %1</p>" ).arg( qVersion() ) +
                 tr( "<p>Running since %1 seconds.</p>" ).arg( elapsedTime.elapsed() / 1000 ) );
     } );
 
@@ -552,12 +711,8 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
 
     emit settingsLoaded( &dsoSettings->scope, spec ); // trigger the previously connected docks, widgets, etc.
 
-    dsoWidget->updateTimebase( dsoSettings->scope.horizontal.timebase );
-
-    for ( ChannelID channel = 0; channel < spec->channels; ++channel ) {
-        dsoWidget->updateVoltageUsed( channel, dsoSettings->scope.voltage[ channel ].used );
-        dsoWidget->updateSpectrumUsed( channel, dsoSettings->scope.spectrum[ channel ].used );
-    }
+    instrumentShell->setTimebase( dsoSettings->scope.horizontal.timebase );
+    instrumentShell->updateChannelChrome();
 }
 
 
@@ -571,7 +726,6 @@ MainWindow::~MainWindow() {
 void MainWindow::showNewData( std::shared_ptr< PPresult > newData ) {
     if ( dsoSettings->scope.verboseLevel > 5 )
         qDebug() << "     MainWindow::showNewData()" << newData->tag;
-    dsoWidget->showNew( newData );
     instrumentShell->showNew( newData );
 }
 
@@ -638,7 +792,8 @@ void MainWindow::setDeviceCommandUiEnabled( bool enabled ) {
 void MainWindow::screenShot( screenshotType_t screenshotType, bool autoSafe ) {
     if ( dsoSettings->scope.verboseLevel > 2 )
         qDebug() << "  MainWindow::screenShot()" << screenshotType << autoSafe;
-    auto activeWindow = screenshotType == SCREENSHOT ? qApp->activeWindow() : dsoWidget;
+    QWidget *activeWindow =
+        screenshotType == SCREENSHOT ? static_cast< QWidget * >( this ) : static_cast< QWidget * >( instrumentShell->canvas() );
     QPixmap screenshot( activeWindow->size() ); // prepare a pixmap with the correct size
     int sw = screenshot.width();
     int sh = screenshot.height();
@@ -659,14 +814,8 @@ void MainWindow::screenShot( screenshotType_t screenshotType, bool autoSafe ) {
     fileName = QDir( lastSaveAsDir ).absoluteFilePath( fileName );
     statusBar()->showMessage( docName ); // show date in bottom line
 
-    if ( screenshotType != SCREENSHOT && dsoSettings->view.zoom && dsoSettings->view.zoomImage &&
-         dsoSettings->view.zoomHeightIndex == 0 ) {
-        screenshot = screenshot.scaled( sw, sh *= 2 ); // make double height for 1:1 zoomed screen
-    }
-
     activeWindow->render( &screenshot ); // take the screenshot
     statusBar()->clearMessage();         // remove bottom line
-    dsoWidget->restoreScreenColors();    // switch back to normal colors (for HARDCOPY/PRINTER)
 
     // here we have a screeshot, now handle the different destinations.
     QPrinter printer( QPrinter::HighResolution );
@@ -694,7 +843,7 @@ void MainWindow::screenShot( screenshotType_t screenshotType, bool autoSafe ) {
         }
         filters << tr( "Image (*.png *.jpg)" ) << tr( "Portable Document Format (*.pdf)" );
         QFileDialog fileDialog( this, tr( "Save Screenshot" ), fileName, filters.join( ";;" ) );
-        fileDialog.setOption( QFileDialog::DontUseNativeDialog );
+        fileDialog.setDefaultSuffix( "png" );
         fileDialog.setAcceptMode( QFileDialog::AcceptSave );
         if ( fileDialog.exec() != QDialog::Accepted )
             return;

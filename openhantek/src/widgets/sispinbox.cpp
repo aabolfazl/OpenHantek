@@ -40,7 +40,6 @@ SiSpinBox::SiSpinBox( QWidget *parent ) : QDoubleSpinBox( parent ) { init(); }
 SiSpinBox::SiSpinBox( Unit unit, QWidget *parent ) : QDoubleSpinBox( parent ) {
     init();
     setUnit( unit );
-    setBackground();
 }
 
 /// \brief Cleans up the main window.
@@ -169,7 +168,7 @@ void SiSpinBox::init() {
     setMaximum( 1e12 );
     setValue( 1.0 );
     setDecimals( DBL_MAX_10_EXP + DBL_DIG ); // Disable automatic rounding
-    setFocusPolicy( Qt::NoFocus );
+    setFocusPolicy( Qt::StrongFocus );
     steps << 1.0 << 2.0 << 5.0 << 10.0;
 
     steppedTo = false;
@@ -182,14 +181,3 @@ void SiSpinBox::init() {
 
 /// \brief Resets the ::steppedTo flag after the value has been changed.
 void SiSpinBox::resetSteppedTo() { steppedTo = false; }
-
-// fix Dark mode background introduced with MacOS 10.24 (mojave)
-void SiSpinBox::setBackground() {
-    QPalette palette;
-    setStyleSheet( "SiSpinBox {color: " + palette.color( QPalette::Text ).name() +
-                   "; background-color: " + palette.color( QPalette::Button ).name() + " }" );
-#if 0
-    setStyleSheet( "QToolTip { color: " + palette.color( QPalette::ToolTipText ).name() +
-                   "; background-color: " + palette.color( QPalette::ToolTipBase ).name() + " }" );
-#endif
-}

@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <QApplication>
 #include <QBoxLayout>
+#include <QFontDatabase>
 #include <QLabel>
+#include <QMenu>
+#include <QMessageBox>
+#include <QSettings>
+#include <QShortcut>
+#include <QSignalBlocker>
 #include <QToolButton>
+#include <algorithm>
+#include <cmath>
 
+#include "animatedreveal.h"
 #include "instrumentshell.h"
 
-#include "glscope.h"
 #include "hantekdso/controlspecification.h"
 #include "inspector.h"
 #include "instrumenttheme.h"
@@ -27,6 +36,10 @@ InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view
                                   const QString &deviceName, bool demoMode, QWidget *parent )
     : QWidget( parent ), scope( scope ), view( view ), spec( spec ) {
     setObjectName( "instrumentRoot" );
+    QFont native = QFontDatabase::systemFont( QFontDatabase::GeneralFont );
+    native.setPixelSize( 12 );
+    native.setStretch( 100 );
+    setFont( native );
 
     QVBoxLayout *root = new QVBoxLayout( this );
     root->setContentsMargins( 0, 0, 0, 0 );
@@ -50,9 +63,10 @@ InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view
     columnLayout->addWidget( buildPlotHeading() );
 
     overview = new OverviewStrip( scope, view );
-    columnLayout->addWidget( overview );
+    overviewReveal = new AnimatedReveal( overview, Qt::Vertical, &view->reducedMotion );
+    overviewReveal->setObjectName( "overviewReveal" );
+    columnLayout->addWidget( overviewReveal );
 
-    columnLayout->addWidget( buildDomainRow() );
 
     scopeCanvas = new ScopeCanvas( scope, view );
     // The plot is the point of the window: everything else is fixed height, so
@@ -61,7 +75,7 @@ InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view
     scopeCanvas->setMinimumHeight( 260 );
     columnLayout->addWidget( scopeCanvas, 1 );
 
-    columnLayout->addWidget( buildAxisRow() );
+
     columnLayout->addWidget( buildPlotFooter() );
     columnLayout->addWidget( buildTimeControl() );
 
@@ -71,16 +85,41 @@ InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view
     bodyLayout->addWidget( column, 1 );
 
     inspector = new Inspector( scope, spec, view );
-    bodyLayout->addWidget( inspector );
+    inspectorReveal = new AnimatedReveal( inspector, Qt::Horizontal, &view->reducedMotion );
+    inspectorReveal->setObjectName( "inspectorReveal" );
+    bodyLayout->addWidget( inspectorReveal );
 
     root->addWidget( body, 1 );
     root->addWidget( buildStatusStrip( demoMode ) );
 
-    connect( scopeCanvas, &ScopeCanvas::markersChanged, overview, &OverviewStrip::markersChanged );
+    connect( overview, &OverviewStrip::viewportChanged, this, [ this ] {
+        QSignalBlocker blocker( zoomRail );
+        zoomRail->setChecked( this->view->zoom );
+        scopeCanvas->refreshHandles();
+    } );
+    connect( inspector, &Inspector::interpolationChanged, scopeCanvas, &ScopeCanvas::refreshHandles );
 
     updateChannelChrome();
     setTimebase( scope->horizontal.timebase );
     setSamplerate( scope->horizontal.samplerate );
+    connect( inspector, &Inspector::traceIntensityChanged, scopeCanvas, &ScopeCanvas::setTraceIntensity );
+    connect( inspector, &Inspector::gridIntensityChanged, scopeCanvas, &ScopeCanvas::setGridIntensity );
+    connect( scopeCanvas, &ScopeCanvas::triggerLevelChanged, inspector, [ this ] { inspector->updateTriggerLevel(); } );
+    connect( scopeCanvas, &ScopeCanvas::triggerPositionChanged, this,
+             [ this ] { setTimebase( this->scope->horizontal.timebase ); } );
+    auto shortcut = [ this ]( const QKeySequence &key, auto fn ) {
+        auto *s = new QShortcut( key, this );
+        connect( s, &QShortcut::activated, this, fn );
+    };
+    shortcut( QKeySequence( Qt::Key_S ), [ this ] { emit singleRequested(); } );
+    shortcut( QKeySequence( Qt::Key_A ), [ this ] { emit autoSetupRequested(); } );
+    shortcut( QKeySequence( Qt::Key_C ), [ this ] { setCursors( !this->view->cursorsVisible ); } );
+    shortcut( QKeySequence( Qt::Key_I ), [ this ] { inspectorReveal->setExpanded( !inspectorReveal->isExpanded() ); } );
+    shortcut( QKeySequence( Qt::Key_G ), [ this ] { gridRail->click(); } );
+    shortcut( QKeySequence( Qt::Key_F ), [ this ] { inspectorReveal->setExpanded( !inspectorReveal->isExpanded() ); } );
+    shortcut( QKeySequence( Qt::Key_Minus ), [ this ] { stepTimebase( -1 ); } );
+    shortcut( QKeySequence( Qt::Key_Plus ), [ this ] { stepTimebase( 1 ); } );
+    setCursors( view->cursorsVisible );
     readoutClock.start();
 }
 
@@ -104,6 +143,17 @@ QWidget *InstrumentShell::buildTitleBar( const QString &deviceName, bool demoMod
         layout->addWidget( label( deviceName, "deviceName" ) );
     if ( demoMode )
         layout->addWidget( badge( tr( "DEMO" ) ) );
+    auto *help = quietButton( QString(), tr( "Keyboard shortcuts" ) );
+    setVectorIcon( help, "help" );
+    connect( help, &QToolButton::clicked, this, [ this ] {
+        QMessageBox::information(
+            this, tr( "Keyboard shortcuts" ),
+            tr( "Space    Run / stop\nS    Single acquisition\nA    Auto setup\nC    Time cursors\n− / +    "
+                "Timebase\nI / F    Show or hide inspector\nG    Grid\n\nDrag A and B to measure an "
+                "interval.\nDrag channel tags to position traces.\nDrag T to adjust the trigger.\nDrag the overview window to pan, "
+                "its edges to zoom.\nDouble-click the overview to see the full capture." ) );
+    } );
+    layout->addWidget( help );
     return bar;
 }
 
@@ -116,14 +166,18 @@ QWidget *InstrumentShell::buildToolBar() {
     layout->setSpacing( 5 );
 
     runStopButton = toolButton( tr( "Stop" ), tr( "Start and stop the sampling" ) );
+    setVectorIcon( runStopButton, "pause" );
+    runStopButton->setAccessibleName( tr( "Run or stop acquisition" ) );
     connect( runStopButton, &QToolButton::clicked, this, &InstrumentShell::runStopRequested );
     layout->addWidget( runStopButton );
 
     QToolButton *single = toolButton( tr( "Single" ), tr( "Capture a single triggered frame" ) );
+    setVectorIcon( single, "single" );
     connect( single, &QToolButton::clicked, this, &InstrumentShell::singleRequested );
     layout->addWidget( single );
 
     QToolButton *autoSetup = quietButton( tr( "Auto setup" ), tr( "Pick a timebase and range that fit the signal" ) );
+    setVectorIcon( autoSetup, "auto" );
     connect( autoSetup, &QToolButton::clicked, this, &InstrumentShell::autoSetupRequested );
     layout->addWidget( autoSetup );
 
@@ -133,15 +187,22 @@ QWidget *InstrumentShell::buildToolBar() {
     viewSwitch->addSegment( tr( "Oscilloscope" ) );
     viewSwitch->addSegment( tr( "Spectrum" ) );
     viewSwitch->addSegment( tr( "XY" ) );
-    viewSwitch->setMinimumWidth( 260 );
-    connect( viewSwitch, &Segmented::activated, this, &InstrumentShell::viewModeChanged );
+    viewSwitch->setMinimumWidth( 258 );
+    viewSwitch->setSegmentIcon( 0, "wave" );
+    viewSwitch->setSegmentIcon( 1, "spectrum" );
+    viewSwitch->setSegmentIcon( 2, "xy" );
+    connect( viewSwitch, &Segmented::activated, this, &InstrumentShell::setViewMode );
     layout->addWidget( viewSwitch );
 
     layout->addStretch( 1 );
 
-    QToolButton *exportButton = quietButton( tr( "Export" ), tr( "Export the capture" ) );
-    connect( exportButton, &QToolButton::clicked, this, &InstrumentShell::exportRequested );
+    QToolButton *exportButton = exportControl = quietButton( tr( "Export" ), tr( "Export the capture" ) );
+    setVectorIcon( exportButton, "export" );
     layout->addWidget( exportButton );
+    auto *panel = quietButton( QString(), tr( "Toggle inspector · I" ) );
+    setVectorIcon( panel, "panel" );
+    connect( panel, &QToolButton::clicked, this, [ this ] { inspectorReveal->setExpanded( !inspectorReveal->isExpanded() ); } );
+    layout->addWidget( panel );
 
     return bar;
 }
@@ -154,23 +215,42 @@ QWidget *InstrumentShell::buildIconRail() {
     layout->setContentsMargins( 4, 8, 4, 8 );
     layout->setSpacing( 7 );
 
-    // Icons come from the theme-matched set the application already ships.
-    const QString iconPath = instrumentTheme().dark ? ":/images/darktheme/" : ":/images/lighttheme/";
-    const struct {
-        const char *icon;
-        const char *toolTip;
-    } entries[] = {
-        { "play.svg", QT_TR_NOOP( "Acquisition" ) },   { "measure.svg", QT_TR_NOOP( "Cursors" ) },
-        { "zoom.svg", QT_TR_NOOP( "Zoom" ) },          { "phosphor.svg", QT_TR_NOOP( "Persistence" ) },
-        { "histogram.svg", QT_TR_NOOP( "Histogram" ) },
+    auto add = [ & ]( const QString &name, const QString &tip ) {
+        auto *b = railButton( tip );
+        b->setAccessibleName( tip );
+        setVectorIcon( b, name );
+        layout->addWidget( b );
+        return b;
     };
-    for ( const auto &entry : entries ) {
-        QToolButton *button = railButton( tr( entry.toolTip ) );
-        button->setIcon( QIcon( iconPath + QString::fromLatin1( entry.icon ) ) );
-        button->setIconSize( QSize( 16, 16 ) );
-        layout->addWidget( button );
-    }
+    traceRail = add( "wave", tr( "Signal view" ) );
+    traceRail->setChecked( true );
+    connect( traceRail, &QToolButton::clicked, this, [ this ] {
+        setViewMode( 0 );
+        traceRail->setChecked( true );
+    } );
+    cursorRail = add( "cursor", tr( "Time cursors · C" ) );
+    connect( cursorRail, &QToolButton::toggled, this, &InstrumentShell::setCursors );
+    zoomRail = add( "zoom", tr( "Zoom between cursors" ) );
+    zoomRail->setChecked( view->zoom );
+    connect( zoomRail, &QToolButton::toggled, this, [ this ]( bool on ) {
+        view->zoom = on;
+        if ( on ) {
+            view->zoomStart = std::clamp( std::min( scope->getMarker( 0 ), scope->getMarker( 1 ) ), -5., 4.98 );
+            view->zoomEnd = std::clamp( std::max( scope->getMarker( 0 ), scope->getMarker( 1 ) ), view->zoomStart + .02, 5. );
+        }
+        overview->update();
+        scopeCanvas->refreshHandles();
+    } );
+    auto *fit = add( "fit", tr( "Fit signals · A" ) );
+    fit->setCheckable( false );
+    connect( fit, &QToolButton::clicked, this, &InstrumentShell::autoSetupRequested );
+    gridRail = add( "grid", tr( "Grid · G" ) );
+    gridRail->setChecked( true );
+    connect( gridRail, &QToolButton::toggled, this, [ this ]( bool on ) { scopeCanvas->setGridVisible( on ); } );
     layout->addStretch( 1 );
+    auto *settings = add( "sliders", tr( "Settings" ) );
+    settings->setCheckable( false );
+    connect( settings, &QToolButton::clicked, this, &InstrumentShell::settingsRequested );
     return rail;
 }
 
@@ -197,59 +277,6 @@ QWidget *InstrumentShell::buildPlotHeading() {
 }
 
 
-QWidget *InstrumentShell::buildDomainRow() {
-    QWidget *row = new QWidget();
-    row->setObjectName( "domainRow" );
-    QHBoxLayout *layout = new QHBoxLayout( row );
-    layout->setContentsMargins( 12, 0, 12, 0 );
-    layout->setSpacing( 12 );
-
-    layout->addWidget( faint( tr( "TIME DOMAIN" ) ) );
-    domainCoupling = monoInfo( QString() );
-    layout->addWidget( domainCoupling );
-    layout->addStretch( 1 );
-
-    // The design's trigger chip: source, edge and level, in the plot's corner
-    // where the eye already is rather than only in the inspector.
-    triggerSummary = monoInfo( QString() );
-    layout->addWidget( triggerSummary );
-    return row;
-}
-
-
-QWidget *InstrumentShell::buildAxisRow() {
-    QWidget *row = new QWidget();
-    row->setObjectName( "axisRow" );
-    QHBoxLayout *layout = new QHBoxLayout( row );
-    layout->setContentsMargins( 12, 0, 12, 0 );
-    layout->setSpacing( 0 );
-    // One tick label per division boundary, spread evenly: the plot is exactly
-    // DIVS_TIME divisions wide, so the labels line up with the grid.
-    for ( int tick = 0; tick <= int( DIVS_TIME ) / 2; ++tick ) {
-        QLabel *entry = faint( QString() );
-        entry->setAlignment( tick == 0 ? Qt::AlignLeft : ( tick == int( DIVS_TIME ) / 2 ? Qt::AlignRight : Qt::AlignCenter ) );
-        axisLabels.append( entry );
-        layout->addWidget( entry, 1 );
-    }
-    return row;
-}
-
-
-void InstrumentShell::updateAxisLabels() {
-    const int count = axisLabels.size();
-    if ( count < 2 )
-        return;
-    // Labels run from the left edge to the right edge of the plot, with T = 0
-    // at the centre, matching the "T = 0 at center" note in the footer.
-    const double halfSpan = scope->horizontal.timebase * DIVS_TIME / 2.0;
-    for ( int i = 0; i < count; ++i ) {
-        const double fraction = double( i ) / double( count - 1 );
-        const double time = -halfSpan + fraction * halfSpan * 2.0;
-        axisLabels[ i ]->setText( valueToString( time, UNIT_SECONDS, 3 ) );
-    }
-}
-
-
 QWidget *InstrumentShell::buildPlotFooter() {
     QWidget *footer = new QWidget();
     footer->setObjectName( "plotFooter" );
@@ -265,7 +292,7 @@ QWidget *InstrumentShell::buildPlotFooter() {
 
     layout->addStretch( 1 );
     layout->addWidget( monoInfo( tr( "%1 divisions" ).arg( int( DIVS_TIME ) ) ) );
-    layout->addWidget( monoInfo( tr( "T = 0 at center" ) ) );
+    layout->addWidget( monoInfo( tr( "T = trigger" ) ) );
     return footer;
 }
 
@@ -278,23 +305,41 @@ QWidget *InstrumentShell::buildTimeControl() {
     layout->setSpacing( 8 );
 
     layout->addWidget( tinyLabel( tr( "Timebase" ) ) );
+    auto *minus = toolButton( QStringLiteral( "−" ), tr( "Decrease timebase" ) );
+    minus->setAccessibleName( tr( "Decrease timebase" ) );
+    connect( minus, &QToolButton::clicked, this, [ this ] { stepTimebase( -1 ); } );
+    layout->addWidget( minus );
     timebaseValue = monoValue( QString() );
     timebaseValue->setFont( monoFont( 11 ) );
     timebaseValue->setMinimumWidth( 111 );
     timebaseValue->setAlignment( Qt::AlignCenter );
     layout->addWidget( timebaseValue );
+    auto *plus = toolButton( QStringLiteral( "+" ), tr( "Increase timebase" ) );
+    plus->setAccessibleName( tr( "Increase timebase" ) );
+    connect( plus, &QToolButton::clicked, this, [ this ] { stepTimebase( 1 ); } );
+    layout->addWidget( plus );
 
     layout->addSpacing( 9 );
     layout->addWidget( tinyLabel( tr( "Position" ) ) );
     triggerChip = monoValue( QString() );
     triggerChip->setFont( monoFont( 11 ) );
     layout->addWidget( triggerChip );
+    auto *center = quietButton( QString(), tr( "Center trigger" ) );
+    setVectorIcon( center, "fit" );
+    connect( center, &QToolButton::clicked, this, [ this ] {
+        scope->trigger.position = .5;
+        emit triggerCentered();
+        setTimebase( scope->horizontal.timebase );
+        scopeCanvas->update();
+    } );
+    layout->addWidget( center );
 
     layout->addStretch( 1 );
 
-    QToolButton *cursors = quietButton( tr( "Cursors" ), tr( "Show the measurement cursors" ) );
+    QToolButton *cursors = cursorButton = quietButton( tr( "Cursors" ), tr( "Show the measurement cursors" ) );
     cursors->setCheckable( true );
-    connect( cursors, &QToolButton::toggled, this, &InstrumentShell::cursorsToggled );
+    setVectorIcon( cursors, "cursor" );
+    connect( cursors, &QToolButton::toggled, this, &InstrumentShell::setCursors );
     layout->addWidget( cursors );
     return row;
 }
@@ -331,9 +376,9 @@ void InstrumentShell::updateChannelChrome() {
     for ( ChannelID channel = 0; channel < scope->voltage.size(); ++channel ) {
         if ( !scope->voltage[ channel ].used )
             continue;
-        QLabel *entry = monoInfo( QStringLiteral( "— %1  %2" )
-                                      .arg( scope->voltage[ channel ].name,
-                                            valueToString( scope->gain( channel ), UNIT_VOLTS, 3 ) + tr( "/div" ) ) );
+        QLabel *entry = monoInfo(
+            QStringLiteral( "— %1  %2" )
+                .arg( scope->voltage[ channel ].name, valueToString( scope->gain( channel ), UNIT_VOLTS, 3 ) + tr( "/div" ) ) );
         entry->setStyleSheet( QString( "color:%1;" ).arg( instrumentTheme().channel( channel ).name() ) );
         legendLayout->addWidget( entry );
     }
@@ -348,35 +393,32 @@ void InstrumentShell::updateChannelChrome() {
 
 
 void InstrumentShell::setSampling( bool running ) {
-    runStopButton->setText( running ? tr( "Stop" ) : tr( "Start" ) );
+    sampling = running;
+    runStopButton->setText( running ? tr( "Stop" ) : tr( "Run" ) );
+    setVectorIcon( runStopButton, running ? "pause" : "play" );
+    inspector->setSampling( running );
+    measurements->setSampling( running );
+    plotCoupling->setText( running ? tr( "Acquiring" ) : tr( "Stopped" ) );
     statusAcquiring->setText( running ? tr( "Acquiring" ) : tr( "Stopped" ) );
 }
 
 
 void InstrumentShell::setTimebase( double timebase ) {
     timebaseValue->setText( valueToString( timebase, UNIT_SECONDS, 3 ) + tr( " / div" ) );
-    updateAxisLabels();
-}
-
-
-void InstrumentShell::updateTriggerSummary() {
-    const ChannelID source = ChannelID( scope->trigger.source );
-    const QString sourceName =
-        source < scope->voltage.size() ? scope->voltage[ source ].name : tr( "MATH" );
-    const QString edge = scope->trigger.slope == Dso::Slope::Positive ? QStringLiteral( "↗" )
-                         : scope->trigger.slope == Dso::Slope::Negative
-                             ? QStringLiteral( "↘" )
-                             : QStringLiteral( "↕" );
-    const double level = source < scope->voltage.size() ? scope->voltage[ source ].trigger : 0.0;
-    triggerSummary->setText( QStringLiteral( "T │ %1 %2 %3" )
-                                 .arg( sourceName, edge, valueToString( level, UNIT_VOLTS, 3 ) ) );
-
-    const Dso::Coupling coupling = scope->coupling( 0, spec );
-    domainCoupling->setText( tr( "%1 coupled" ).arg( Dso::couplingString( coupling ) ) );
+    if ( inspector ) {
+        inspector->setTimebase( timebase );
+        inspector->timebaseChanged( timebase );
+    }
+    if ( triggerChip )
+        triggerChip->setText( valueToString( ( scope->trigger.position - .5 ) * timebase * 10, UNIT_SECONDS, 3 ) );
+    if ( scopeCanvas )
+        scopeCanvas->update();
 }
 
 
 void InstrumentShell::setSamplerate( double samplerate ) {
+    if ( inspector )
+        inspector->setSamplerate( samplerate );
     plotInfoRate->setText( valueToString( samplerate, UNIT_SAMPLES, 3 ) + tr( "/s" ) );
 }
 
@@ -399,14 +441,85 @@ void InstrumentShell::showNew( std::shared_ptr< PPresult > analysedData ) {
     measurements->showNew( analysedData );
 
     if ( analysedData ) {
-        const unsigned samples = analysedData->sampleCount();
+        const unsigned samples = unsigned(
+            std::min( double( analysedData->sampleCount() ), scope->horizontal.samplerate * scope->horizontal.timebase * 10 ) );
         plotInfoPoints->setText( valueToString( samples, UNIT_SAMPLES, 3 ) );
         statusSamples->setText( tr( "%L1 samples / channel" ).arg( samples ) );
-        plotCoupling->setText( analysedData->softwareTriggerTriggered ? tr( "Triggered" ) : tr( "Auto" ) );
+        if ( sampling )
+            plotCoupling->setText( analysedData->softwareTriggerTriggered          ? tr( "Triggered" )
+                                   : scope->trigger.mode == Dso::TriggerMode::AUTO ? tr( "Auto" )
+                                                                                   : tr( "Waiting for trigger" ) );
     }
     // Trigger position as a time from the centre of the screen, which is where
     // the design puts T = 0.
     const double fromCentre = ( scope->trigger.position - 0.5 ) * scope->horizontal.timebase * DIVS_TIME;
     triggerChip->setText( valueToString( fromCentre, UNIT_SECONDS, 3 ) );
-    updateTriggerSummary();
+}
+
+void InstrumentShell::setDarkMode( bool dark ) {
+    applyInstrumentTheme( qApp, dark );
+    view->theme = int( dark ? Dso::Themes::THEME_DARK : Dso::Themes::THEME_LIGHT );
+    QSettings settings;
+    settings.setValue( "view/theme", view->theme );
+    refreshVectorIcons( this );
+    inspector->refreshTheme();
+    updateChannelChrome();
+    overview->update();
+    scopeCanvas->update();
+}
+void InstrumentShell::setCursors( bool visible ) {
+    view->cursorsVisible = visible;
+    QSignalBlocker a( cursorButton ), b( cursorRail );
+    cursorButton->setChecked( visible );
+    cursorRail->setChecked( visible );
+    if ( scopeCanvas )
+        scopeCanvas->update();
+    emit cursorsToggled( visible );
+}
+void InstrumentShell::setViewMode( int mode ) {
+    viewSwitch->setCurrentIndex( mode );
+    traceRail->setChecked( mode == 0 );
+    scopeCanvas->setViewMode( mode );
+    acquisitionState->setText( mode == 1 ? tr( "Spectrum" ) : mode == 2 ? tr( "XY display" ) : tr( "Acquisition" ) );
+    cursorButton->setEnabled( mode == 0 );
+    cursorRail->setEnabled( mode == 0 );
+    zoomRail->setEnabled( mode == 0 );
+    overviewReveal->setExpanded( mode == 0 );
+    emit viewModeChanged( mode );
+}
+void InstrumentShell::stepTimebase( int direction ) {
+    const double current = scope->horizontal.timebase;
+    double chosen = current;
+    const double steps[] = { 1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3,
+                             5e-3, 1e-2, 2e-2, 5e-2, .1,   .2,   .5,   1,    2,    5,    10 };
+    if ( direction > 0 ) {
+        for ( double step : steps )
+            if ( step > current * 1.001 && step <= scope->horizontal.maxTimebase ) {
+                chosen = step;
+                break;
+            }
+    } else {
+        for ( double step : steps )
+            if ( step < current * .999 )
+                chosen = step;
+    }
+    emit timebaseSelected( chosen );
+}
+void InstrumentShell::syncSettings() {
+    inspector->loadSettings();
+    updateChannelChrome();
+    setTimebase( scope->horizontal.timebase );
+    setSamplerate( scope->horizontal.samplerate );
+    setCursors( view->cursorsVisible );
+    {
+        QSignalBlocker block( zoomRail );
+        zoomRail->setChecked( view->zoom );
+    }
+    scopeCanvas->refreshHandles();
+    overview->update();
+}
+
+void InstrumentShell::setExportMenu( QMenu *menu ) {
+    exportControl->setMenu( menu );
+    exportControl->setPopupMode( QToolButton::InstantPopup );
 }
