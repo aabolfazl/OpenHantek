@@ -1,0 +1,550 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Instrument workspace styling.
+ *
+ * Metrics and colours are taken from the UI design's CSS, including its sharp
+ * 1-2px corners: this is meant to read as a measuring instrument, not as a
+ * consumer app, and generous rounding is most of what separates the two.
+ *
+ * This file is a template. applyInstrumentTheme() (ui/instrumenttheme.cpp)
+ * substitutes the @names below for the active theme, so one file serves light
+ * and dark. Do not add literal colours here.
+ */
+
+/* =============================================================== surfaces */
+
+QWidget#instrumentRoot,
+QMainWindow,
+QMainWindow > QWidget {
+    background: @bg;
+}
+
+QWidget#titleBar {
+    background: @bar;
+    border-bottom: 1px solid @line;
+    min-height: 38px;
+    max-height: 38px;
+}
+
+QWidget#toolBarRow {
+    background: @panel;
+    border-bottom: 1px solid @line;
+    min-height: 44px;
+    max-height: 44px;
+}
+
+QWidget#iconRail {
+    background: @panel;
+    border-right: 1px solid @line;
+    min-width: 38px;
+    max-width: 38px;
+}
+
+QWidget#inspector {
+    background: @panel;
+    border-left: 1px solid @line;
+    min-width: 270px;
+    max-width: 270px;
+}
+
+QScrollArea#inspectorScroll,
+QWidget#inspectorBody {
+    background: @panel;
+    border: none;
+}
+
+QWidget#statusStrip {
+    background: @bar;
+    border-top: 1px solid @line;
+    min-height: 23px;
+    max-height: 23px;
+}
+
+QWidget#plotShell {
+    background: @plot;
+}
+
+QWidget#plotHeading {
+    background: @panel;
+    border-bottom: 1px solid @line;
+    min-height: 32px;
+    max-height: 32px;
+}
+
+QWidget#domainRow {
+    background: @plotbar;
+    border-bottom: 1px solid @line;
+    min-height: 24px;
+    max-height: 24px;
+}
+
+QWidget#axisRow {
+    background: @plot;
+    min-height: 18px;
+    max-height: 18px;
+}
+
+QWidget#plotFooter {
+    background: @plotbar;
+    border-top: 1px solid @line;
+    min-height: 27px;
+    max-height: 27px;
+}
+
+QWidget#timeControl {
+    background: @panel;
+    border-top: 1px solid @line;
+    min-height: 30px;
+    max-height: 30px;
+}
+
+QWidget#measurementPanel {
+    background: @panel;
+    border-top: 1px solid @line;
+}
+
+/* A section bar: the tinted strip that heads a panel or an inspector group. */
+QWidget#sectionBar {
+    background: @bar;
+    border-bottom: 1px solid @soft;
+    min-height: 25px;
+    max-height: 25px;
+}
+
+QWidget#sectionBarTall {
+    background: @bar;
+    border-bottom: 1px solid @line;
+    min-height: 27px;
+    max-height: 27px;
+}
+
+/* ============================================================ typography */
+
+QLabel {
+    background: transparent;
+    color: @ink;
+}
+
+QLabel#eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    color: @ink;
+}
+
+QLabel#tinyLabel,
+QLabel#smallLabel {
+    font-size: 11px;
+    color: @muted;
+}
+
+QLabel#monoInfo {
+    font-size: 10px;
+    color: @muted;
+}
+
+QLabel#monoInfoStrong {
+    font-size: 10px;
+    color: @ink;
+}
+
+QLabel#monoValue {
+    font-size: 11px;
+    color: @ink;
+}
+
+QLabel#faintLabel {
+    font-size: 10px;
+    color: @faint;
+}
+
+QLabel#appName {
+    font-size: 12px;
+    font-weight: 600;
+    color: @ink;
+}
+
+QLabel#breadcrumb {
+    font-size: 12px;
+    color: @muted;
+}
+
+/* A hairline-boxed tag: DEMO, LIVE, "2 channels". */
+QLabel#badge {
+    font-size: 9px;
+    color: @muted;
+    border: 1px solid @line;
+    border-radius: 1px;
+    padding: 1px 4px;
+}
+
+QLabel#deviceName {
+    font-size: 11px;
+    color: @muted;
+}
+
+/* ================================================================ fields */
+
+QComboBox {
+    background: @field;
+    border: 1px solid @line;
+    border-radius: 2px;
+    color: @ink;
+    padding: 0 16px 0 6px;
+    min-height: 23px;
+    max-height: 23px;
+    font-size: 11px;
+}
+
+QComboBox#scaleSelect {
+    min-height: 25px;
+    max-height: 25px;
+    font-size: 13px;
+}
+
+/* Qt applies min-width to the contents box, not the frame: the 22px of
+ * horizontal padding and 2px of border are added on top. 30 here is the design's
+ * 54px select. Getting this wrong overflows the fixed width inspector and the
+ * labels beside it get clipped. */
+QComboBox#miniSelect {
+    min-width: 30px;
+    max-width: 30px;
+}
+
+QComboBox:hover {
+    border-color: @faint;
+}
+
+QComboBox:focus {
+    border-color: @focus;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 14px;
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+}
+
+QComboBox::down-arrow {
+    image: url(:/style/chevron-@variant.svg);
+    width: 10px;
+    height: 10px;
+}
+
+QComboBox QAbstractItemView {
+    background: @panel;
+    border: 1px solid @line;
+    color: @ink;
+    selection-background-color: @selection;
+    selection-color: @ink;
+    outline: none;
+}
+
+QLineEdit, QAbstractSpinBox {
+    background: @field;
+    border: 1px solid @line;
+    border-radius: 2px;
+    color: @ink;
+    padding: 0 5px;
+    min-height: 23px;
+    max-height: 23px;
+    font-size: 11px;
+    selection-background-color: @selection;
+    selection-color: @ink;
+}
+
+QLineEdit:focus, QAbstractSpinBox:focus {
+    border-color: @focus;
+}
+
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+    subcontrol-origin: border;
+    width: 13px;
+    border: none;
+    background: transparent;
+}
+
+QAbstractSpinBox::up-button { subcontrol-position: top right; }
+QAbstractSpinBox::down-button { subcontrol-position: bottom right; }
+
+QAbstractSpinBox::up-arrow {
+    image: url(:/style/chevron-@variant-up.svg);
+    width: 8px;
+    height: 8px;
+}
+
+QAbstractSpinBox::down-arrow {
+    image: url(:/style/chevron-@variant.svg);
+    width: 8px;
+    height: 8px;
+}
+
+/* ============================================================== buttons */
+
+/* The channel enable control: a square check, not a platform checkbox. */
+QCheckBox#toggle {
+    spacing: 0;
+}
+
+/* A compact latching button, sized to sit beside the mini selects. */
+QToolButton#miniToggle {
+    background: @field;
+    border: 1px solid @line;
+    border-radius: 2px;
+    color: @muted;
+    font-size: 11px;
+    padding: 0 5px;
+    min-height: 23px;
+    max-height: 23px;
+}
+
+QToolButton#miniToggle:hover {
+    color: @ink;
+}
+
+QToolButton#miniToggle:checked {
+    background: @selection;
+    color: @ink;
+}
+
+QCheckBox#toggle::indicator {
+    width: 17px;
+    height: 17px;
+    border: 1px solid @line;
+    border-radius: 2px;
+    background: @field;
+}
+
+QCheckBox#toggle::indicator:hover {
+    border-color: @faint;
+}
+
+/* Restyling the indicator drops Qt's own tick, so :checked must draw one -
+ * without this an enabled channel renders as an empty box. */
+QCheckBox#toggle::indicator:checked {
+    background: @selection;
+    border-color: @muted;
+    image: url(:/style/tick-@variant.svg);
+}
+
+QToolButton#railButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    min-width: 26px;
+    max-width: 26px;
+    min-height: 26px;
+    max-height: 26px;
+}
+
+QToolButton#railButton:hover {
+    background: @soft;
+}
+
+QToolButton#railButton:checked {
+    background: @selection;
+    border-color: @line;
+}
+
+QToolButton#toolButton {
+    background: @raised;
+    border: 1px solid @line;
+    border-radius: 2px;
+    color: @ink;
+    font-size: 11px;
+    padding: 0 8px;
+    min-height: 25px;
+    max-height: 25px;
+}
+
+QToolButton#toolButton:hover {
+    background: @selection;
+}
+
+QToolButton#toolButton:pressed, QToolButton#toolButton:checked {
+    background: @selection;
+}
+
+QToolButton#toolButton:disabled {
+    color: @faint;
+}
+
+QToolButton#quietButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    color: @muted;
+    font-size: 11px;
+    padding: 0 6px;
+    min-height: 25px;
+    max-height: 25px;
+}
+
+QToolButton#quietButton:hover {
+    background: @soft;
+    color: @ink;
+}
+
+QToolButton#quietButton:checked {
+    background: @selection;
+    color: @ink;
+}
+
+QToolButton::menu-indicator {
+    image: url(:/style/chevron-@variant.svg);
+    width: 9px;
+    height: 9px;
+    subcontrol-position: center right;
+    subcontrol-origin: padding;
+    right: 2px;
+}
+
+/* ==================================================== segmented control */
+
+QWidget#segmented {
+    background: @field;
+    border: 1px solid @line;
+    border-radius: 2px;
+}
+
+QWidget#segmented QToolButton {
+    background: transparent;
+    border: none;
+    border-left: 1px solid @line;
+    color: @muted;
+    font-size: 11px;
+    min-height: 22px;
+    max-height: 22px;
+    padding: 0 6px;
+}
+
+/* Only the dividers between segments are drawn, never the outer edges: the
+ * container already has a border and a doubled line reads as a seam. */
+QWidget#segmented QToolButton[segFirst="true"] {
+    border-left: none;
+}
+
+QWidget#segmented QToolButton:hover {
+    color: @ink;
+}
+
+QWidget#segmented QToolButton:checked {
+    background: @selection;
+    color: @ink;
+}
+
+/* ================================================================ slider */
+
+QSlider::groove:horizontal {
+    background: @field;
+    border: 1px solid @line;
+    height: 3px;
+}
+
+QSlider::handle:horizontal {
+    background: @raised;
+    border: 1px solid @muted;
+    border-radius: 1px;
+    width: 7px;
+    height: 13px;
+    margin: -6px 0;
+}
+
+QSlider::handle:horizontal:hover {
+    border-color: @ink;
+}
+
+/* ================================================== measurement table */
+
+QTableWidget#measurementTable {
+    background: @panel;
+    alternate-background-color: @bg;
+    border: none;
+    gridline-color: @soft;
+    color: @ink;
+    font-size: 12px;
+    outline: none;
+}
+
+QTableWidget#measurementTable::item {
+    padding: 0 12px;
+    border: none;
+}
+
+QTableWidget#measurementTable::item:selected {
+    background: @selection;
+    color: @ink;
+}
+
+QHeaderView::section {
+    background: @bg;
+    border: none;
+    border-right: 1px solid @soft;
+    border-bottom: 1px solid @soft;
+    color: @muted;
+    font-size: 10px;
+    font-weight: 500;
+    padding: 0 12px;
+    min-height: 23px;
+}
+
+QTableCornerButton::section {
+    background: @bg;
+    border: none;
+}
+
+/* ============================================================ scrollbars */
+
+QScrollBar:vertical {
+    background: @panel;
+    width: 9px;
+    margin: 0;
+    border: none;
+}
+
+QScrollBar::handle:vertical {
+    background: @line;
+    min-height: 24px;
+    border-radius: 1px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: @faint;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: none;
+    height: 0;
+}
+
+/* =============================================================== tooltip */
+
+QToolTip {
+    background: @bar;
+    color: @ink;
+    border: 1px solid @line;
+    padding: 3px 6px;
+}
+
+QMenu {
+    background: @panel;
+    border: 1px solid @line;
+    color: @ink;
+    padding: 3px;
+}
+
+QMenu::item {
+    padding: 4px 22px 4px 12px;
+    font-size: 11px;
+}
+
+QMenu::item:selected {
+    background: @selection;
+}
+
+QMenu::separator {
+    height: 1px;
+    background: @soft;
+    margin: 3px 6px;
+}

@@ -49,14 +49,35 @@ void GlScope::useOpenGLSLversion( QString renderer ) {
     // QCoreApplication::setAttribute( Qt::AA_ShareOpenGLContexts, true ); // commented out because too late
     QSurfaceFormat format;
     GLSLversion = renderer;
-    format.setSamples( 4 ); // ignore antialiasing warning with some HW, Qt & OpenGL versions.
-    format.setProfile( QSurfaceFormat::CoreProfile );
+    // 8x multisampling: the traces are single pixel lines, so coverage
+    // antialiasing is the whole difference between a clean curve and a
+    // staircase. Drivers clamp this down to whatever they support.
+    format.setSamples( 8 );
+    format.setDepthBufferSize( 24 );
+    // Present on the vertical blank. Without it the scope swaps buffers as fast
+    // as acquisition delivers frames, which tears and reads as flicker.
+    format.setSwapInterval( 1 );
+    format.setSwapBehavior( QSurfaceFormat::DoubleBuffer );
+
     if ( renderer == GLES100 ) {
         format.setRenderableType( QSurfaceFormat::OpenGLES );
-        // QCoreApplication::setAttribute( Qt::AA_UseOpenGLES, true ); // commented out because too late
+        format.setProfile( QSurfaceFormat::NoProfile );
+        format.setVersion( 2, 0 );
     } else {
         format.setRenderableType( QSurfaceFormat::OpenGL );
-        // QCoreApplication::setAttribute( Qt::AA_UseOpenGLES, false ); // commented out because too late
+        // The version has to be asked for explicitly. macOS in particular hands
+        // out a legacy 2.1 context unless 3.2 or newer is requested, and on a
+        // 2.1 context the GLSL 150 shaders fail to compile, so the renderer
+        // falls back to its 1.20 path with no usable multisampling - which is
+        // what made the trace look coarse here.
+        if ( renderer == GLSL150 ) {
+            format.setProfile( QSurfaceFormat::CoreProfile );
+            format.setVersion( 3, 3 );
+        } else {
+            // GLSL 1.20 is OpenGL 2.1, which has no core profile at all.
+            format.setProfile( QSurfaceFormat::NoProfile );
+            format.setVersion( 2, 1 );
+        }
     }
     QSurfaceFormat::setDefaultFormat( format );
 }
@@ -66,6 +87,10 @@ GlScope::GlScope( DsoSettingsScope *scope, DsoSettingsView *view, QWidget *paren
     : QOpenGLWidget( parent ), scope( scope ), view( view ) {
     if ( scope->verboseLevel > 1 )
         qDebug() << " GLScope::GLScope()";
+    // QOpenGLWidget renders into its own framebuffer, and that framebuffer only
+    // gets multisample attachments if the format is set on the widget itself -
+    // the application default format alone leaves it at 0 samples here.
+    setFormat( QSurfaceFormat::defaultFormat() );
     cursorInfo.clear();
     cursorInfo.push_back( &scope->horizontal.cursor );
     selectedCursor = 0;
@@ -462,6 +487,36 @@ void GlScope::initializeGL() {
     gl->glEnable( GL_CULL_FACE );
     gl->glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
 
+    // The surface was asked for samples; multisampling still has to be turned
+    // on for them to be used.
+    gl->glEnable( GL_MULTISAMPLE );
+
+    // Coverage antialiasing for lines. It is legacy - a core profile drops it -
+    // but on a compatibility context it is the only thing here that actually
+    // smooths a diagonal trace, since macOS grants neither multisampling nor a
+    // line width above 1.0 on its core profile.
+    if ( context()->format().profile() != QSurfaceFormat::CoreProfile ) {
+        gl->glEnable( GL_LINE_SMOOTH );
+        context()->functions()->glHint( GL_LINE_SMOOTH_HINT, GL_NICEST );
+    }
+
+    // A GL line is one *device* pixel wide. On a 2x display that is half a
+    // logical pixel, which is what makes the trace look thin and washed out, so
+    // the width is scaled by the ratio. Drivers clamp it to their own maximum -
+    // core profiles often allow only 1.0 - hence the query rather than a guess.
+    GLfloat widthRange[ 2 ] = { 1.0f, 1.0f };
+    gl->glGetFloatv( GL_ALIASED_LINE_WIDTH_RANGE, widthRange );
+    // 1.6 device pixels reads as a solid stroke on both 1x and 2x displays
+    // without turning the trace into a slab.
+    traceLineWidth = qBound( widthRange[ 0 ], GLfloat( devicePixelRatioF() * 1.6 ), widthRange[ 1 ] );
+    GLint fboSamples = 0;
+    gl->glGetIntegerv( GL_SAMPLES, &fboSamples );
+    if ( scope->verboseLevel > 1 )
+        qDebug() << " GLScope: line width" << traceLineWidth << "of" << widthRange[ 0 ] << ".." << widthRange[ 1 ]
+                 << "| widget samples" << format().samples() << "context samples" << context()->format().samples()
+                 << "framebuffer samples" << fboSamples << "| version" << format().majorVersion() << "."
+                 << format().minorVersion();
+
     QColor bg = view->colors->background;
     gl->glClearColor( GLfloat( bg.redF() ), GLfloat( bg.greenF() ), GLfloat( bg.blueF() ), GLfloat( bg.alphaF() ) );
 
@@ -577,7 +632,7 @@ void GlScope::paintGL() {
     // Clear OpenGL buffer and configure settings
     // TODO Don't clear if view->digitalPhosphorDraws()>1
     gl->glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
-    gl->glLineWidth( 1 );
+    gl->glLineWidth( traceLineWidth );
 
     m_program->bind();
 

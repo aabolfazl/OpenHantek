@@ -93,6 +93,8 @@ class GlScope : public QOpenGLWidget {
     DsoSettingsScope *scope;
     DsoSettingsView *view;
     bool zoomed = false;
+    /// Trace width in device pixels, resolved against what the driver allows.
+    GLfloat traceLineWidth = 1.0f;
 
     // Marker
     const int NO_MARKER = INT_MAX;

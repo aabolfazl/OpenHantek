@@ -6,8 +6,10 @@
 #include <QElapsedTimer>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QPixmap>
 #include <QStyleFactory>
 #include <QSurfaceFormat>
+#include <QTimer>
 #include <QTranslator>
 #include <qstyle.h>
 #ifdef Q_OS_LINUX
@@ -51,6 +53,7 @@
 
 // GUI
 #include "mainwindow.h"
+#include "ui/instrumenttheme.h"
 #include "selectdevice/selectsupporteddevice.h"
 
 // OpenGL setup
@@ -102,6 +105,8 @@ int main( int argc, char *argv[] ) {
     int toolTipVisible = 1;             // start with tooltips
     bool styleFusion = false;           // use system style
     QString configFileName = QString();
+    QString screenshotFileName = QString(); // dev aid: grab the main window to a PNG, then quit
+    int screenshotDelay = 1500;             // ms to let the UI settle before grabbing
 
     { // do this early at program start ...
         // get font size and other global program settings:
@@ -193,6 +198,15 @@ int main( int argc, char *argv[] ) {
             "verbose", QCoreApplication::translate( "main", "Verbose tracing of program startup, ui and processing steps" ),
             QCoreApplication::translate( "main", "Level" ) );
         p.addOption( verboseOption );
+        QCommandLineOption screenshotOption(
+            "screenshot", QCoreApplication::translate( "main", "Development aid: save the main window as PNG and exit" ),
+            QCoreApplication::translate( "main", "File" ) );
+        p.addOption( screenshotOption );
+        QCommandLineOption screenshotDelayOption(
+            "screenshotDelay",
+            QCoreApplication::translate( "main", "Milliseconds to wait before --screenshot grabs (default = 1500)" ),
+            QCoreApplication::translate( "main", "ms" ) );
+        p.addOption( screenshotDelayOption );
         p.process( parserApp );
         if ( p.isSet( configFileOption ) )
             configFileName = p.value( "config" );
@@ -213,6 +227,10 @@ int main( int argc, char *argv[] ) {
         if ( p.isSet( verboseOption ) )
             verboseLevel = p.value( "verbose" ).toInt();
         resetSettings = p.isSet( resetSettingsOption );
+        if ( p.isSet( screenshotOption ) )
+            screenshotFileName = p.value( "screenshot" );
+        if ( p.isSet( screenshotDelayOption ) )
+            screenshotDelay = p.value( "screenshotDelay" ).toInt();
     } // ... and forget the no more needed variables
 
 
@@ -291,6 +309,13 @@ int main( int argc, char *argv[] ) {
 #endif
     }
     openHantekApplication.setPalette( palette );
+
+    // Instrument workspace styling on top of the palette. The palette is fully
+    // resolved here - for "auto" it holds the system colours - so its window
+    // lightness says which variant to use without asking the platform.
+    const bool darkTheme = palette.color( QPalette::Window ).lightness() < 128;
+    if ( !applyInstrumentTheme( &openHantekApplication, darkTheme ) )
+        qWarning() << "could not load :/style/instrument.qss";
 
 #if 0
     openHantekApplication.setStyleSheet( "QToolTip { border: 2px solid white; padding: 2px; border-radius: 5px; font-weight: bold; "
@@ -464,8 +489,12 @@ int main( int argc, char *argv[] ) {
     QString GLSLversion = GLSL120;
 
 #if defined( Q_OS_MAC )
-    // recent MacOS uses OpenGL 4.4, but at least 3.3 for very old systems (<2011)
-    GLSLversion = GLSL150;
+    // macOS will hand out a 4.1 core profile, but its core profile grants no
+    // multisampling and clamps glLineWidth to 1.0, so a diagonal trace comes
+    // out as a thin staircase. The 2.1 compatibility context supports
+    // GL_LINE_SMOOTH and wide lines, which is what a scope trace needs, so it
+    // is the better renderer here despite being the older one.
+    GLSLversion = GLSL120;
 #elif defined( Q_PROCESSOR_ARM )
     // Raspberry Pi crashes with OpenGL, use OpenGLES
     GLSLversion = GLES100;
@@ -525,6 +554,21 @@ int main( int argc, char *argv[] ) {
     QObject::connect( &exportRegistry, &ExporterRegistry::exporterStatusChanged, &openHantekMainWindow,
                       &MainWindow::exporterStatusChanged );
     openHantekMainWindow.show();
+
+    // Development aid: let the UI settle, grab the window into a PNG and quit.
+    // Used to iterate on the look of the GUI without a human in the loop.
+    // Needs a device or --demoMode: with neither, the device selection dialog
+    // runs a nested modal loop that quit() does not unwind, and this hangs.
+    if ( !screenshotFileName.isEmpty() ) {
+        QTimer::singleShot( screenshotDelay, &openHantekMainWindow, [ & ]() {
+            const QPixmap shot = openHantekMainWindow.grab();
+            if ( shot.save( screenshotFileName, "PNG" ) )
+                qDebug() << "screenshot:" << screenshotFileName << shot.width() << "x" << shot.height();
+            else
+                qWarning() << "screenshot FAILED:" << screenshotFileName;
+            QCoreApplication::quit();
+        } );
+    }
 
     //////// Start DSO thread and go into GUI main loop
     if ( verboseLevel )

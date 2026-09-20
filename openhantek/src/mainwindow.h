@@ -11,6 +11,8 @@
 #include "scopesettings.h"
 #include "usb/devicereconnectionsupervisor.h"
 
+class InstrumentShell;
+
 class SpectrumGenerator;
 class HantekDsoControl;
 class DsoSettings;
@@ -56,6 +58,7 @@ class MainWindow : public QMainWindow {
 
     // Central widgets
     DsoWidget *dsoWidget;
+    InstrumentShell *instrumentShell = nullptr;
 
     // Settings used for the whole program
     DsoSettings *dsoSettings;

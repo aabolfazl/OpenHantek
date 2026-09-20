@@ -14,6 +14,7 @@
 #include "documents.h"
 #include "dsomodel.h"
 #include "dsowidget.h"
+#include "ui/instrumentshell.h"
 #include "exporting/exporterinterface.h"
 #include "exporting/exporterregistry.h"
 #include "hantekdsocontrol.h"
@@ -207,22 +208,33 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     // Docking windows
     // Create dock windows before the dso widget, they fix messed up settings
 
+    // The docks no longer appear in the window - the inspector replaces them -
+    // but the wiring below still runs through them while the remaining signals
+    // are moved across. Parented and hidden, they would otherwise float over
+    // the central widget at the origin.
     VoltageDock *voltageDock = new VoltageDock( scope, spec, this );
     HorizontalDock *horizontalDock = new HorizontalDock( scope, spec, this );
     TriggerDock *triggerDock = new TriggerDock( scope, spec, this );
     SpectrumDock *spectrumDock = new SpectrumDock( scope, this );
-
-    addDockWidget( Qt::RightDockWidgetArea, voltageDock );
-    addDockWidget( Qt::RightDockWidgetArea, horizontalDock );
-    addDockWidget( Qt::RightDockWidgetArea, triggerDock );
-    addDockWidget( Qt::RightDockWidgetArea, spectrumDock );
+    for ( QDockWidget *dock : { static_cast< QDockWidget * >( voltageDock ), static_cast< QDockWidget * >( horizontalDock ),
+                                static_cast< QDockWidget * >( triggerDock ), static_cast< QDockWidget * >( spectrumDock ) } )
+        dock->hide();
 
     restoreGeometry( dsoSettings->mainWindowGeometry );
-    restoreState( dsoSettings->mainWindowState );
 
-    // Central oszilloscope widget
+    // The instrument workspace replaces the dock layout: title bar, tool bar,
+    // icon rail, plot column, inspector and status strip in one widget.
+    instrumentShell = new InstrumentShell( scope, &dsoSettings->view, spec, dsoSettings->deviceName,
+                                           !dsoControl->getDevice()->isRealHW(), this );
+    setCentralWidget( instrumentShell );
+    ui->toolBar->setVisible( false ); // the shell draws its own tool bar
+    // The shell ends in its own status strip, so Qt's would be a second, empty
+    // bar under it. It still exists for showMessage(), just never shown.
+    statusBar()->setSizeGripEnabled( false );
+    statusBar()->setFixedHeight( 0 );
+
     dsoWidget = new DsoWidget( &dsoSettings->scope, &dsoSettings->view, spec, this );
-    setCentralWidget( dsoWidget );
+    dsoWidget->hide();
 
     deviceCommandWidgets = { voltageDock, horizontalDock, triggerDock, spectrumDock, dsoWidget };
     deviceCommandActions = { ui->actionOpen, ui->actionSampling, ui->actionRefresh, ui->actionCalibrateOffset,
@@ -560,6 +572,7 @@ void MainWindow::showNewData( std::shared_ptr< PPresult > newData ) {
     if ( dsoSettings->scope.verboseLevel > 5 )
         qDebug() << "     MainWindow::showNewData()" << newData->tag;
     dsoWidget->showNew( newData );
+    instrumentShell->showNew( newData );
 }
 
 
