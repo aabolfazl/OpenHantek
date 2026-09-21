@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include <QVariantAnimation>
 #include <QWidget>
 #include <memory>
 #include <vector>
@@ -39,7 +38,6 @@ class MeasurementPanel : public QWidget {
     DsoSettingsScope *scope;
     DsoSettingsView *view;
     QTableWidget *table;
-    QVariantAnimation rowMotion;
     bool mathVisible = true;
     int mathHeight = 28;
     void setMathHeight( int height );

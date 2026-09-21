@@ -93,9 +93,6 @@ MeasurementPanel::MeasurementPanel( DsoSettingsScope *scope, DsoSettingsView *vi
     outer->addWidget( foot );
 
     table->verticalHeader()->setMinimumSectionSize( 0 );
-    rowMotion.setDuration( 180 );
-    rowMotion.setEasingCurve( QEasingCurve::InOutCubic );
-    connect( &rowMotion, &QVariantAnimation::valueChanged, this, [ this ]( const QVariant &v ) { setMathHeight( v.toInt() ); } );
     rebuildRows();
     channelUsedChanged();
 }
@@ -128,14 +125,13 @@ void MeasurementPanel::channelUsedChanged() {
     const bool target = !scope->voltage.empty() && scope->voltage.back().used;
     if ( target != mathVisible ) {
         mathVisible = target;
-        rowMotion.stop();
-        if ( !isVisible() || view->reducedMotion )
-            setMathHeight( target ? 28 : 0 );
-        else {
-            rowMotion.setStartValue( mathHeight );
-            rowMotion.setEndValue( target ? 28 : 0 );
-            rowMotion.start();
-        }
+        // Deliberately not animated. This panel sits below the plot, and the
+        // plot is the widget with the stretch - so growing this panel shrinks
+        // the plot and this panel's top edge travels *upwards*. Animating it
+        // therefore read as the MATH row opening in two directions at once,
+        // because the inspector's own card reveal grows downwards at the same
+        // time. One row appearing is not worth a second, contradictory motion.
+        setMathHeight( target ? 28 : 0 );
     }
     for ( ChannelID channel = 0; channel < scope->voltage.size(); ++channel ) {
         const bool used = scope->voltage[ channel ].used;
