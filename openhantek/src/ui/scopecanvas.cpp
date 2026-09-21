@@ -19,6 +19,11 @@
 using namespace InstrumentUi;
 ScopeCanvas::ScopeCanvas( DsoSettingsScope *s, DsoSettingsView *v, QWidget *p ) : QWidget( p ), scope( s ), view( v ) {
     setObjectName( "scopeCanvas" );
+    // paintScope() begins by filling the whole rect, so nothing underneath is
+    // ever visible. Saying so lets Qt skip painting the background and the
+    // siblings beneath this widget on every frame - that was about half of the
+    // main thread's paint work, spent on pixels this widget then overwrote.
+    setAttribute( Qt::WA_OpaquePaintEvent );
     setMouseTracking( true );
     setMinimumSize( 360, 220 );
     setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Expanding );
