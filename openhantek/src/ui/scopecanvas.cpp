@@ -155,6 +155,7 @@ void ScopeCanvas::paintScope( QPainter &p ) {
             QPainterPath path;
             QPolygonF dots;
             bool started = false;
+            bool decimated = false; ///< set below; drives the antialiasing choice
             auto point = [ & ]( double x, double y ) {
                 if ( !std::isfinite( x ) || !std::isfinite( y ) ) {
                     started = false;
@@ -191,6 +192,14 @@ void ScopeCanvas::paintScope( QPainter &p ) {
                                     mode == 1 ? r.top() + ( 20 - sample.y() ) / 160 * r.height()
                                               : yPixel( sample.y() / scope->gain( ch ) + scope->voltage[ ch ].offset ) );
                 };
+                // Above one sample per column, trace() returns min/max per column
+                // and the path becomes a staircase of axis-aligned vertical
+                // segments. Antialiasing those is the single most expensive
+                // thing this widget does - 83% of the main thread in a profile -
+                // and it buys nothing, because a vertical edge lands on a pixel
+                // boundary either way. It stays on when the record is sparse
+                // enough to draw real diagonals, which is where it shows.
+                decimated = count > columns;
                 const auto geometry = WaveformGeometry::trace( samples, a, count, columns, method );
                 for ( auto sample : geometry ) {
                     const auto pt = toPixel( sample );
@@ -209,6 +218,9 @@ void ScopeCanvas::paintScope( QPainter &p ) {
 
             QColor trace = t.channel( ch );
             trace.setAlphaF( std::max( .1, traceIntensity / 100.0 ) );
+            // See the note where "decimated" is set: this covers the trace and
+            // its phosphor trails, which are the same geometry.
+            p.setRenderHint( QPainter::Antialiasing, view->antialiasing && !decimated );
             if ( view->digitalPhosphor ) {
                 auto &history = trails[ int( ch ) ];
                 for ( int i = 0; i < history.size(); ++i ) {
@@ -223,8 +235,15 @@ void ScopeCanvas::paintScope( QPainter &p ) {
                         history.removeFirst();
                 }
             }
-            p.setPen( QPen( trace, 1.15 ) );
+            // A pen with a real width makes Qt build a stroked outline for the
+            // whole path and scan-convert it; on a decimated record that is a
+            // ~14000 segment outline and QScanConverter::end() alone was 93% of
+            // the main thread. A cosmetic pen takes the plain line path instead.
+            // Width still applies when zoomed in, where the curve is visible.
+            p.setPen( QPen( trace, decimated ? 0 : 1.15 ) );
             p.drawPath( path );
+            // The sample dots are round caps, so they do need smoothing.
+            p.setRenderHint( QPainter::Antialiasing, view->antialiasing );
             p.setPen( QPen( trace, 2.5, Qt::SolidLine, Qt::RoundCap ) );
             p.drawPoints( dots );
             if ( scope->histogram && mode == 0 ) {
