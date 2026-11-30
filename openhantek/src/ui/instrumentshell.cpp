@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <QActionGroup>
 #include <QApplication>
 #include <QBoxLayout>
+#include <QStyle>
+#include <QTimer>
 #include <QFontDatabase>
 #include <QLabel>
 #include <QMenu>
@@ -34,7 +37,7 @@ using namespace InstrumentUi;
 
 InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view, const Dso::ControlSpecification *spec,
                                   const QString &deviceName, bool demoMode, QWidget *parent )
-    : QWidget( parent ), scope( scope ), view( view ), spec( spec ) {
+    : QWidget( parent ), scope( scope ), view( view ), spec( spec ), demo( demoMode ) {
     setObjectName( "instrumentRoot" );
     QFont native = QFontDatabase::systemFont( QFontDatabase::GeneralFont );
     native.setPixelSize( 12 );
@@ -48,7 +51,6 @@ InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view
     root->addWidget( buildTitleBar( deviceName, demoMode ) );
     root->addWidget( buildToolBar() );
 
-    // ---- body: rail | plot column | inspector
     QWidget *body = new QWidget();
     QHBoxLayout *bodyLayout = new QHBoxLayout( body );
     bodyLayout->setContentsMargins( 0, 0, 0, 0 );
@@ -69,9 +71,6 @@ InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view
 
 
     scopeCanvas = new ScopeCanvas( scope, view );
-    // The plot is the point of the window: everything else is fixed height, so
-    // give it a floor as well as the stretch, or a tall measurement panel can
-    // squeeze it to nothing.
     scopeCanvas->setMinimumHeight( 260 );
     columnLayout->addWidget( scopeCanvas, 1 );
 
@@ -87,6 +86,7 @@ InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view
     inspector = new Inspector( scope, spec, view );
     inspectorReveal = new AnimatedReveal( inspector, Qt::Horizontal, &view->reducedMotion );
     inspectorReveal->setObjectName( "inspectorReveal" );
+    inspectorReveal->setExpanded( view->inspectorVisible );
     bodyLayout->addWidget( inspectorReveal );
 
     root->addWidget( body, 1 );
@@ -102,11 +102,16 @@ InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view
     updateChannelChrome();
     setTimebase( scope->horizontal.timebase );
     setSamplerate( scope->horizontal.samplerate );
+    connect( inspector, &Inspector::spectrumDisplayChanged, scopeCanvas, &ScopeCanvas::refreshHandles );
     connect( inspector, &Inspector::traceIntensityChanged, scopeCanvas, &ScopeCanvas::setTraceIntensity );
     connect( inspector, &Inspector::gridIntensityChanged, scopeCanvas, &ScopeCanvas::setGridIntensity );
     connect( scopeCanvas, &ScopeCanvas::triggerLevelChanged, inspector, [ this ] { inspector->updateTriggerLevel(); } );
     connect( scopeCanvas, &ScopeCanvas::triggerPositionChanged, this,
              [ this ] { setTimebase( this->scope->horizontal.timebase ); } );
+    connect( scopeCanvas, &ScopeCanvas::gainStepRequested, inspector, &Inspector::stepGain );
+    connect( scopeCanvas, &ScopeCanvas::timebaseStepRequested, this, &InstrumentShell::stepTimebase );
+    connect( scopeCanvas, &ScopeCanvas::markersChanged, measurements, &MeasurementPanel::markersChanged );
+    connect( measurements, &MeasurementPanel::cursorsRequested, this, [ this ] { setCursors( true ); } );
     auto shortcut = [ this ]( const QKeySequence &key, auto fn ) {
         auto *s = new QShortcut( key, this );
         connect( s, &QShortcut::activated, this, fn );
@@ -114,12 +119,17 @@ InstrumentShell::InstrumentShell( DsoSettingsScope *scope, DsoSettingsView *view
     shortcut( QKeySequence( Qt::Key_S ), [ this ] { emit singleRequested(); } );
     shortcut( QKeySequence( Qt::Key_A ), [ this ] { emit autoSetupRequested(); } );
     shortcut( QKeySequence( Qt::Key_C ), [ this ] { setCursors( !this->view->cursorsVisible ); } );
-    shortcut( QKeySequence( Qt::Key_I ), [ this ] { inspectorReveal->setExpanded( !inspectorReveal->isExpanded() ); } );
+    shortcut( QKeySequence( Qt::Key_V ), [ this ] { setVoltageCursors( !this->view->voltageCursorsVisible ); } );
+    shortcut( QKeySequence( Qt::Key_I ), [ this ] { toggleInspector(); } );
     shortcut( QKeySequence( Qt::Key_G ), [ this ] { gridRail->click(); } );
-    shortcut( QKeySequence( Qt::Key_F ), [ this ] { inspectorReveal->setExpanded( !inspectorReveal->isExpanded() ); } );
+    shortcut( QKeySequence( Qt::Key_F ), [ this ] { toggleInspector(); } );
     shortcut( QKeySequence( Qt::Key_Minus ), [ this ] { stepTimebase( -1 ); } );
     shortcut( QKeySequence( Qt::Key_Plus ), [ this ] { stepTimebase( 1 ); } );
+    shortcut( QKeySequence( Qt::Key_Equal ), [ this ] { stepTimebase( 1 ); } );
     setCursors( view->cursorsVisible );
+    setVoltageCursors( view->voltageCursorsVisible );
+    if ( view->viewMode != 0 )
+        setViewMode( view->viewMode );
     readoutClock.start();
 }
 
@@ -133,11 +143,11 @@ QWidget *InstrumentShell::buildTitleBar( const QString &deviceName, bool demoMod
 
     layout->addWidget( label( QStringLiteral( "OpenHantek" ), "appName" ) );
     layout->addWidget( label( QStringLiteral( "/" ), "breadcrumb" ) );
-    layout->addWidget( label( tr( "Untitled capture" ), "breadcrumb" ) );
+    documentName = label( tr( "Default settings" ), "breadcrumb" );
+    documentName->setToolTip( tr( "The settings file in use" ) );
+    layout->addWidget( documentName );
     layout->addStretch( 1 );
 
-    // The demo device is literally named "DEMO", so printing the name and then
-    // a DEMO badge next to it says the same thing twice.
     const bool nameIsTheBadge = deviceName.compare( QStringLiteral( "DEMO" ), Qt::CaseInsensitive ) == 0;
     if ( !nameIsTheBadge )
         layout->addWidget( label( deviceName, "deviceName" ) );
@@ -148,10 +158,13 @@ QWidget *InstrumentShell::buildTitleBar( const QString &deviceName, bool demoMod
     connect( help, &QToolButton::clicked, this, [ this ] {
         QMessageBox::information(
             this, tr( "Keyboard shortcuts" ),
-            tr( "Space    Run / stop\nS    Single acquisition\nA    Auto setup\nC    Time cursors\n− / +    "
-                "Timebase\nI / F    Show or hide inspector\nG    Grid\n\nDrag A and B to measure an "
-                "interval.\nDrag channel tags to position traces.\nDrag T to adjust the trigger.\nDrag the overview window to pan, "
-                "its edges to zoom.\nDouble-click the overview to see the full capture." ) );
+            tr( "Space    Run / stop\nS    Single acquisition\nA    Auto setup\nC    Time cursors (A/B)\nV    Level "
+                "cursors (Y1/Y2)\n− / +    Timebase\nI / F    Show or hide inspector\nG    Grid\n\n"
+                "Scroll over the plot to change the timebase.\nScroll over a channel tag to change its V/div; "
+                "drag it to move the trace; double-click it to centre it.\nDrag T or click the top edge to move the "
+                "trigger; double-click to centre it.\nScroll or drag on the right edge to set the trigger level; "
+                "double-click it for 50 %.\nDrag A/B and Y1/Y2 to measure.\nDrag the overview window to pan, its edges "
+                "to zoom; double-click it to see the full capture." ) );
     } );
     layout->addWidget( help );
     return bar;
@@ -201,7 +214,7 @@ QWidget *InstrumentShell::buildToolBar() {
     layout->addWidget( exportButton );
     auto *panel = quietButton( QString(), tr( "Toggle inspector · I" ) );
     setVectorIcon( panel, "panel" );
-    connect( panel, &QToolButton::clicked, this, [ this ] { inspectorReveal->setExpanded( !inspectorReveal->isExpanded() ); } );
+    connect( panel, &QToolButton::clicked, this, [ this ] { toggleInspector(); } );
     layout->addWidget( panel );
 
     return bar;
@@ -230,6 +243,8 @@ QWidget *InstrumentShell::buildIconRail() {
     } );
     cursorRail = add( "cursor", tr( "Time cursors · C" ) );
     connect( cursorRail, &QToolButton::toggled, this, &InstrumentShell::setCursors );
+    levelRail = add( "level", tr( "Level cursors · V" ) );
+    connect( levelRail, &QToolButton::toggled, this, &InstrumentShell::setVoltageCursors );
     zoomRail = add( "zoom", tr( "Zoom between cursors" ) );
     zoomRail->setChecked( view->zoom );
     connect( zoomRail, &QToolButton::toggled, this, [ this ]( bool on ) {
@@ -245,7 +260,7 @@ QWidget *InstrumentShell::buildIconRail() {
     fit->setCheckable( false );
     connect( fit, &QToolButton::clicked, this, &InstrumentShell::autoSetupRequested );
     gridRail = add( "grid", tr( "Grid · G" ) );
-    gridRail->setChecked( true );
+    gridRail->setChecked( view->gridVisible );
     connect( gridRail, &QToolButton::toggled, this, [ this ]( bool on ) { scopeCanvas->setGridVisible( on ); } );
     layout->addStretch( 1 );
     auto *settings = add( "sliders", tr( "Settings" ) );
@@ -340,6 +355,29 @@ QWidget *InstrumentShell::buildTimeControl() {
     cursors->setCheckable( true );
     setVectorIcon( cursors, "cursor" );
     connect( cursors, &QToolButton::toggled, this, &InstrumentShell::setCursors );
+    QMenu *menu = popupMenu( this );
+    timeCursorAction = menu->addAction( tr( "Time cursors A / B\tC" ) );
+    timeCursorAction->setCheckable( true );
+    connect( timeCursorAction, &QAction::toggled, this, &InstrumentShell::setCursors );
+    levelCursorAction = menu->addAction( tr( "Level cursors Y1 / Y2\tV" ) );
+    levelCursorAction->setCheckable( true );
+    connect( levelCursorAction, &QAction::toggled, this, &InstrumentShell::setVoltageCursors );
+    menu->addSeparator();
+    auto *sources = new QActionGroup( menu );
+    for ( ChannelID channel = 0; channel < scope->voltage.size(); ++channel ) {
+        QAction *source = menu->addAction( tr( "Level cursors read %1" ).arg( scope->voltage[ channel ].name ) );
+        source->setCheckable( true );
+        source->setChecked( view->voltageCursorSource == channel );
+        sources->addAction( source );
+        connect( source, &QAction::triggered, this, [ this, channel ] {
+            this->view->voltageCursorSource = channel;
+            setVoltageCursors( true );
+            scopeCanvas->update();
+        } );
+        cursorSourceActions << source;
+    }
+    cursors->setMenu( menu );
+    cursors->setPopupMode( QToolButton::MenuButtonPopup );
     layout->addWidget( cursors );
     return row;
 }
@@ -352,21 +390,67 @@ QWidget *InstrumentShell::buildStatusStrip( bool demoMode ) {
     layout->setContentsMargins( 11, 0, 11, 0 );
     layout->setSpacing( 17 );
 
-    layout->addWidget( monoInfo( demoMode ? tr( "Demo mode" ) : tr( "Connected" ) ) );
+    statusConnection = monoInfo( demoMode ? tr( "Demo mode" ) : tr( "Connected" ) );
+    statusConnection->setAccessibleName( tr( "Device connection" ) );
+    layout->addWidget( statusConnection );
     statusAcquiring = monoInfo( tr( "Acquiring" ) );
     layout->addWidget( statusAcquiring );
     statusSamples = monoInfo( QString() );
     layout->addWidget( statusSamples );
-    layout->addStretch( 1 );
+    statusMessage = label( QString(), "statusMessage" );
+    statusMessage->setAccessibleName( tr( "Status message" ) );
+    statusMessage->setTextInteractionFlags( Qt::TextSelectableByMouse );
+    layout->addWidget( statusMessage, 1 );
+    messageTimer = new QTimer( this );
+    messageTimer->setSingleShot( true );
+    connect( messageTimer, &QTimer::timeout, statusMessage, &QLabel::clear );
+    statusExtras = new QWidget();
+    auto *extras = new QHBoxLayout( statusExtras );
+    extras->setContentsMargins( 0, 0, 0, 0 );
+    extras->setSpacing( 6 );
+    layout->addWidget( statusExtras );
     layout->addWidget( faint( tr( "SPACE run / stop" ) ) );
-    layout->addWidget( faint( tr( "C cursors" ) ) );
+    layout->addWidget( faint( tr( "C / V cursors" ) ) );
     return strip;
 }
 
 
+void InstrumentShell::addStatusWidget( QWidget *widget ) { statusExtras->layout()->addWidget( widget ); }
+
+
+void InstrumentShell::setDocumentName( const QString &name ) {
+    documentName->setText( name.isEmpty() ? tr( "Default settings" ) : name );
+}
+
+
+void InstrumentShell::showMessage( const QString &text, int timeoutMs ) {
+    statusMessage->setText( text );
+    statusMessage->setToolTip( text );
+    if ( timeoutMs > 0 )
+        messageTimer->start( timeoutMs );
+    else
+        messageTimer->stop();
+}
+
+
+void InstrumentShell::setConnected( bool connected, const QString &message ) {
+    statusConnection->setObjectName( connected ? "monoInfo" : "statusAlert" );
+    statusConnection->setText( demo ? tr( "Demo mode" ) : connected ? tr( "Connected" ) : tr( "Disconnected" ) );
+    statusConnection->style()->unpolish( statusConnection );
+    statusConnection->style()->polish( statusConnection );
+    scopeCanvas->setBanner( connected ? QString() : tr( "Oscilloscope disconnected · waiting for it to return" ) );
+    if ( !message.isEmpty() )
+        showMessage( message, connected ? 4000 : 0 );
+}
+
+
+void InstrumentShell::toggleInspector() {
+    inspectorReveal->setExpanded( !inspectorReveal->isExpanded() );
+    view->inspectorVisible = inspectorReveal->isExpanded();
+}
+
+
 void InstrumentShell::updateChannelChrome() {
-    // The footer legend is rebuilt rather than updated: channels come and go
-    // with the device, and a stale entry is worse than a rebuild per change.
     QLayout *legendLayout = legendRow->layout();
     while ( QLayoutItem *item = legendLayout->takeAt( 0 ) ) {
         if ( item->widget() )
@@ -382,8 +466,10 @@ void InstrumentShell::updateChannelChrome() {
         entry->setStyleSheet( QString( "color:%1;" ).arg( instrumentTheme().channel( channel ).name() ) );
         legendLayout->addWidget( entry );
     }
-    if ( measurements )
+    if ( measurements ) {
         measurements->channelUsedChanged();
+        measurements->resetStatistics();
+    }
     if ( scopeCanvas ) {
         for ( ChannelID channel = 0; channel < scope->voltage.size(); ++channel )
             scopeCanvas->setChannelVisible( channel, scope->voltage[ channel ].used );
@@ -413,6 +499,8 @@ void InstrumentShell::setTimebase( double timebase ) {
         triggerChip->setText( valueToString( ( scope->trigger.position - .5 ) * timebase * 10, UNIT_SECONDS, 3 ) );
     if ( scopeCanvas )
         scopeCanvas->update();
+    if ( measurements )
+        measurements->resetStatistics();
 }
 
 
@@ -424,14 +512,9 @@ void InstrumentShell::setSamplerate( double samplerate ) {
 
 
 void InstrumentShell::showNew( std::shared_ptr< PPresult > analysedData ) {
-    // The trace follows every frame - that is the live signal.
     scopeCanvas->showNew( analysedData );
+    measurements->accumulate( analysedData );
 
-    // The readouts do not. Acquisition can deliver frames far faster than the
-    // display refreshes, and text that changes a hundred times a second cannot
-    // be read at all - it just strobes. Repainting the table and the overview
-    // that often also starves the plot of paint time, which is what made the
-    // whole window feel unsteady. Twelve updates a second still looks live.
     static const qint64 READOUT_INTERVAL_MS = 80;
     if ( readoutClock.isValid() && readoutClock.elapsed() < READOUT_INTERVAL_MS )
         return;
@@ -450,8 +533,6 @@ void InstrumentShell::showNew( std::shared_ptr< PPresult > analysedData ) {
                                    : scope->trigger.mode == Dso::TriggerMode::AUTO ? tr( "Auto" )
                                                                                    : tr( "Waiting for trigger" ) );
     }
-    // Trigger position as a time from the centre of the screen, which is where
-    // the design puts T = 0.
     const double fromCentre = ( scope->trigger.position - 0.5 ) * scope->horizontal.timebase * DIVS_TIME;
     triggerChip->setText( valueToString( fromCentre, UNIT_SECONDS, 3 ) );
 }
@@ -468,30 +549,46 @@ void InstrumentShell::setDarkMode( bool dark ) {
     scopeCanvas->update();
 }
 void InstrumentShell::setCursors( bool visible ) {
+    const bool changed = view->cursorsVisible != visible;
     view->cursorsVisible = visible;
-    QSignalBlocker a( cursorButton ), b( cursorRail );
+    QSignalBlocker a( cursorButton ), b( cursorRail ), c( timeCursorAction );
     cursorButton->setChecked( visible );
     cursorRail->setChecked( visible );
+    timeCursorAction->setChecked( visible );
     if ( scopeCanvas )
         scopeCanvas->update();
+    if ( measurements && changed )
+        measurements->cursorsVisibilityChanged( visible );
     emit cursorsToggled( visible );
 }
+void InstrumentShell::setVoltageCursors( bool visible ) {
+    view->voltageCursorsVisible = visible;
+    QSignalBlocker a( levelRail ), b( levelCursorAction );
+    levelRail->setChecked( visible );
+    levelCursorAction->setChecked( visible );
+    for ( int i = 0; i < cursorSourceActions.size(); ++i )
+        cursorSourceActions[ i ]->setChecked( unsigned( i ) == view->voltageCursorSource );
+    if ( scopeCanvas )
+        scopeCanvas->update();
+}
 void InstrumentShell::setViewMode( int mode ) {
+    view->viewMode = mode;
     viewSwitch->setCurrentIndex( mode );
     traceRail->setChecked( mode == 0 );
     scopeCanvas->setViewMode( mode );
     acquisitionState->setText( mode == 1 ? tr( "Spectrum" ) : mode == 2 ? tr( "XY display" ) : tr( "Acquisition" ) );
-    cursorButton->setEnabled( mode == 0 );
-    cursorRail->setEnabled( mode == 0 );
+    cursorButton->setEnabled( mode != 2 );
+    cursorRail->setEnabled( mode != 2 );
+    levelRail->setEnabled( mode != 2 );
     zoomRail->setEnabled( mode == 0 );
     overviewReveal->setExpanded( mode == 0 );
+    inspector->setViewMode( mode );
     emit viewModeChanged( mode );
 }
 void InstrumentShell::stepTimebase( int direction ) {
     const double current = scope->horizontal.timebase;
     double chosen = current;
-    const double steps[] = { 1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3,
-                             5e-3, 1e-2, 2e-2, 5e-2, .1,   .2,   .5,   1,    2,    5,    10 };
+    const auto &steps = timebaseSteps();
     if ( direction > 0 ) {
         for ( double step : steps )
             if ( step > current * 1.001 && step <= scope->horizontal.maxTimebase ) {
@@ -511,9 +608,11 @@ void InstrumentShell::syncSettings() {
     setTimebase( scope->horizontal.timebase );
     setSamplerate( scope->horizontal.samplerate );
     setCursors( view->cursorsVisible );
+    setVoltageCursors( view->voltageCursorsVisible );
     {
-        QSignalBlocker block( zoomRail );
+        QSignalBlocker block( zoomRail ), grid( gridRail );
         zoomRail->setChecked( view->zoom );
+        gridRail->setChecked( view->gridVisible );
     }
     scopeCanvas->refreshHandles();
     overview->update();

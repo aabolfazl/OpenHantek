@@ -141,7 +141,7 @@ DsoConfigAnalysisPage::DsoConfigAnalysisPage( DsoSettings *settings, QWidget *pa
     mainLayout->addWidget( spectrumGroup );
     mainLayout->addWidget( analysisGroup );
     cursorsGroup->setParent( this );
-    cursorsGroup->hide(); // Cursors now stay on the plot.
+    cursorsGroup->hide();
     mainLayout->addStretch( 1 );
 
     setLayout( mainLayout );

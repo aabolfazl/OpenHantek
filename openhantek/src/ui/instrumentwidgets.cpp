@@ -25,8 +25,6 @@ class PopupStyle final : public QProxyStyle {
   public:
     PopupStyle() : QProxyStyle( QStyleFactory::create( "Fusion" ) ) {}
     int styleHint( StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *result ) const override {
-        // QComboBox reapplies these hints after each palette/style change.
-        // Its container must remain unpainted; the list owns the rounded edge.
         if ( hint == SH_ComboBox_PopupFrameStyle )
             return QFrame::NoFrame;
         if ( hint == SH_ComboBox_Popup )
@@ -68,7 +66,7 @@ class ChoiceDelegate final : public QStyledItemDelegate {
   private:
     QComboBox *box;
 };
-} // namespace
+}
 
 InstrumentComboBox::InstrumentComboBox( QWidget *parent ) : QComboBox( parent ) {
     auto *popupStyle = new PopupStyle();
@@ -80,8 +78,6 @@ InstrumentComboBox::InstrumentComboBox( QWidget *parent ) : QComboBox( parent ) 
     list->setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
     list->setVerticalScrollMode( QAbstractItemView::ScrollPerPixel );
     setView( list );
-    // The view paints the rounded surface. Qt's separate popup container must
-    // not paint a second, rectangular frame behind its transparent corners.
     QWidget *popup = list->window();
     popup->setObjectName( "choicePopup" );
     popup->setWindowFlag( Qt::FramelessWindowHint );
@@ -121,7 +117,7 @@ Segmented::Segmented( QWidget *parent ) : QWidget( parent ) {
     setSizePolicy( QSizePolicy::Preferred, QSizePolicy::Fixed );
     rowLayout = new QHBoxLayout( this );
     rowLayout->setContentsMargins( 0, 0, 0, 0 );
-    rowLayout->setSpacing( 0 ); // segments share the divider drawn by the stylesheet
+    rowLayout->setSpacing( 0 );
     group = new QButtonGroup( this );
     group->setExclusive( true );
 }
@@ -135,8 +131,6 @@ void Segmented::addSegment( const QString &text, const QString &toolTip ) {
     segment->setSizePolicy( QSizePolicy::Expanding, QSizePolicy::Fixed );
     if ( !toolTip.isEmpty() )
         segment->setToolTip( toolTip );
-    // Only the first segment suppresses its left divider; the container draws
-    // the outer border, so every other segment keeps one.
     segment->setProperty( "segFirst", segments.isEmpty() ? "true" : "false" );
     if ( segments.isEmpty() )
         segment->setChecked( true );
@@ -189,11 +183,9 @@ QFont monoFont( int pixelSize ) {
     QFont font = QFontDatabase::systemFont( QFontDatabase::FixedFont );
     font.setPixelSize( pixelSize );
     font.setStretch( 100 );
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
     font.setFamily( "Menlo" );
 #endif
-    // Digits must not jitter as a reading changes, which is the whole point of
-    // using a mono face for the numbers in the first place.
     font.setStyleHint( QFont::Monospace );
     return font;
 }
@@ -281,7 +273,14 @@ QWidget *stretchSpacer() {
     return spacer;
 }
 
-} // namespace InstrumentUi
+
+const std::vector< double > &timebaseSteps() {
+    static const std::vector< double > steps = { 1e-7, 2e-7, 5e-7, 1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4,
+                                                 1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 5e-2, .1,   .2,   .5,   1.,   2.,   5.,   10. };
+    return steps;
+}
+
+}
 
 namespace {
 QByteArray iconSvg( const QString &name ) {
@@ -348,6 +347,14 @@ QByteArray iconSvg( const QString &name ) {
           R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/></svg>)svg" },
         { "check",
           R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 8 3 3 7-7"/></svg>)svg" },
+        { "plus",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>)svg" },
+        { "reset",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4"/></svg>)svg" },
+        { "stats",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M6 16V9m6 7V4m6 12v-5"/><path d="M4 9h4m2-5h4m2 7h4"/></svg>)svg" },
+        { "level",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 17h18" stroke-dasharray="2 3"/><path d="M12 9v6m-2-4 2-2 2 2m-4 2 2 2 2-2"/></svg>)svg" },
     };
     return shapes.value( name );
 }
@@ -372,7 +379,7 @@ class VectorIconEngine final : public QIconEngine {
   private:
     QString name;
 };
-} // namespace
+}
 namespace InstrumentUi {
 QIcon vectorIcon( const QString &name ) { return QIcon( new VectorIconEngine( name ) ); }
 void setVectorIcon( QToolButton *b, const QString &name ) {
@@ -387,4 +394,4 @@ void refreshVectorIcons( QWidget *root ) {
             setVectorIcon( b, name );
     }
 }
-} // namespace InstrumentUi
+}

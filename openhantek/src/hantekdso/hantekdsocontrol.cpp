@@ -949,16 +949,10 @@ void HantekDsoControl::updateInterval() {
         acquireInterval = int( 1000 * scope->horizontal.acquireInterval );
     else
         acquireInterval = 1;
-    // Frame pacing for the display. A frame costs a full post-processing pass -
-    // FFT plus autocorrelation per channel - so this is the dial that trades
-    // CPU for smoothness, and 100 ms made a live trace visibly step rather than
-    // move. Measured on this hardware: at 100 ms the display ran at 4 fps for
-    // 5% CPU, because each state machine loop takes longer than acquireInterval
-    // and ten of them have to elapse per frame.
 #ifdef Q_PROCESSOR_ARM
-    displayInterval = 50; // a Pi cannot afford the full rate
+    displayInterval = 50;
 #else
-    displayInterval = 16; // aim for the display's own refresh, not above it
+    displayInterval = 16;
 #endif
     acquireInterval = qMin( qMax( sampleInterval, acquireInterval ), 100 ); // at least every 100 ms
 }
@@ -1003,7 +997,7 @@ void HantekDsoControl::stateMachine() {
     // always run the display (slowly at t=displayInterval) to allow user interaction
     // ... but update immediately if new triggered data is available after untriggered
     // skip an even number of frames when slope == Dso::Slope::Both
-    if ( singleCaptureReady || ( triggered && !lastTriggered )            // show the final single frame immediately
+    if ( singleCaptureReady || ( triggered && !lastTriggered )
          || ( ( delayDisplay >= displayInterval )                        // or wait some time ...
               && ( ( controlsettings.trigger.slope != Dso::Slope::Both ) // ... for ↗ or ↘ slope
                    || skipEven ) ) ) {                                   // and drop even no. of frames
@@ -1016,8 +1010,6 @@ void HantekDsoControl::stateMachine() {
     }
     lastTriggered = triggered; // save state
 
-    // Stop only after a fresh record has triggered. A refresh of the held record
-    // must never satisfy a newly armed single acquisition.
     if ( singleCaptureReady ) {
         if ( verboseLevel > 5 )
             qDebug() << "     HDC::stateMachine() stop sampling" << raw.tag;

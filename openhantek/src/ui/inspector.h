@@ -8,6 +8,7 @@
 #include "hantekdso/enums.h"
 #include "hantekdso/mathmodes.h"
 #include "hantekprotocol/types.h"
+#include "post/analysissettings.h"
 
 class QBoxLayout;
 class QCheckBox;
@@ -25,16 +26,12 @@ namespace Dso {
 struct ControlSpecification;
 }
 
-////////////////////////////////////////////////////////////////////////////////
-/// \brief One titled, optionally collapsible group inside the inspector.
 class InspectorSection : public QWidget {
     Q_OBJECT
 
   public:
-    /// \param trailing right aligned widget in the section bar, e.g. "2 channels"
     InspectorSection( const QString &title, QWidget *trailing = nullptr, QWidget *parent = nullptr );
 
-    /// \brief The layout callers add their controls to.
     QVBoxLayout *body() const { return bodyLayout; }
 
     void addRow( QWidget *row );
@@ -45,20 +42,12 @@ class InspectorSection : public QWidget {
 };
 
 
-////////////////////////////////////////////////////////////////////////////////
-/// \brief The right hand "Instrument setup" panel.
-///
-/// This replaces the four separate dock windows with the single scrolling
-/// column of the design: Vertical, Trigger, Acquisition, Display. It owns no
-/// settings - it reads DsoSettingsScope and emits the same signals the docks
-/// did, so the wiring in MainWindow stays the same shape.
 class Inspector : public QWidget {
     Q_OBJECT
 
   public:
     Inspector( DsoSettingsScope *scope, const Dso::ControlSpecification *spec, DsoSettingsView *view, QWidget *parent = nullptr );
 
-    /// \brief Push the current settings into the controls.
     void loadSettings();
     void refreshTheme();
     void updateTriggerLevel();
@@ -75,9 +64,12 @@ class Inspector : public QWidget {
     void setTriggerSource( int source );
     void setSamplerate( double samplerate );
     void setTimebase( double timebase );
+    void stepGain( ChannelID channel, int direction );
+    void setSamplerateSteps( const QList< double > &steps );
+    void setWindowFunction( Dso::WindowFunction window );
+    void setViewMode( int mode );
 
   public slots:
-    /// \brief ROLL is only offered above 100 ms/div, as in the original dock.
     void timebaseChanged( double timebase );
 
   signals:
@@ -90,6 +82,8 @@ class Inspector : public QWidget {
     void triggerModeChanged( Dso::TriggerMode mode );
     void triggerSlopeChanged( Dso::Slope slope );
     void triggerSourceChanged( int source );
+    void triggerSmoothChanged( int smooth );
+    void calfreqChanged( double frequency );
     void samplerateChanged( double samplerate );
     void timebaseSelected( double timebase );
     void triggerLevelChanged( ChannelID channel, double level );
@@ -97,25 +91,29 @@ class Inspector : public QWidget {
     void gridIntensityChanged( int value );
     void demoWaveformChanged( int value );
     void interpolationChanged();
+    void spectrumDisplayChanged();
+    void windowFunctionChanged( Dso::WindowFunction window );
 
   private:
     struct ChannelRow {
         QCheckBox *toggle = nullptr;
         QComboBox *scale = nullptr;
-        QComboBox *misc = nullptr;     ///< coupling for real channels, operation for MATH
-        QComboBox *probe = nullptr;    ///< absent for MATH
-        QToolButton *invert = nullptr; ///< absent for MATH
+        QComboBox *misc = nullptr;
+        QComboBox *probe = nullptr;
+        QToolButton *invert = nullptr;
         AnimatedReveal *reveal = nullptr;
         QWidget *scaleRow = nullptr;
         QWidget *secondRow = nullptr;
-        QLabel *tag = nullptr; ///< the coloured channel chip
+        QLabel *tag = nullptr;
     };
 
     QWidget *buildChannelCard( ChannelID channel );
     InspectorSection *buildVertical();
     InspectorSection *buildTrigger();
     InspectorSection *buildAcquisition();
+    InspectorSection *buildSpectrum();
     InspectorSection *buildDisplay();
+    void refreshSpectrumControls( double samplerate = 0 );
     void rebuildTriggerModes( size_t count );
     void refreshGainStrings( ChannelID channel );
 
@@ -128,7 +126,17 @@ class Inspector : public QWidget {
 
     Segmented *triggerMode = nullptr;
     Segmented *triggerEdge = nullptr;
+    Segmented *triggerFilter = nullptr;
     QComboBox *triggerSource = nullptr;
+    QComboBox *calibrationOutput = nullptr;
+    QSlider *traceIntensity = nullptr;
+    QSlider *gridIntensity = nullptr;
+    InspectorSection *spectrumSection = nullptr;
+    QComboBox *spectrumSpan = nullptr;
+    QComboBox *spectrumScale = nullptr;
+    QComboBox *spectrumTop = nullptr;
+    QComboBox *windowFunction = nullptr;
+    QToolButton *spectrumPeaks = nullptr;
     QSlider *triggerLevel = nullptr;
     QLabel *triggerLevelValue = nullptr;
     QComboBox *sampleRate = nullptr;

@@ -12,8 +12,16 @@ find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
 # defines files with translatable strings.
 set(INPUT ${SRC} ${HEADERS} ${UI})
 
-# prepares 'lupdate' to update ts files and also 'lcreate' to build qm files.
-qt6_create_translation(QM_FILES ${INPUT} ${TS_FILES})
+qt6_add_translation(QM_FILES ${TS_FILES})
+set(LUPDATE_TS_ARGS "")
+foreach(TS_FILE ${TS_FILES})
+        list(APPEND LUPDATE_TS_ARGS "${CMAKE_CURRENT_SOURCE_DIR}/${TS_FILE}")
+endforeach()
+add_custom_target(update_translations
+        COMMAND Qt6::lupdate ${INPUT} -ts ${LUPDATE_TS_ARGS}
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Refreshing translation sources with lupdate"
+        VERBATIM)
 
 # prepare the translations.qrc file and insert all available compiled translation files now.
 set(QRC_ITEMS "")

@@ -34,6 +34,7 @@ InstrumentTheme InstrumentTheme::forMode( bool darkTheme ) {
         t.blue = QColor( "#51b2eb" );
         t.green = QColor( "#87be8c" );
         t.violet = QColor( "#c6a1df" );
+        t.alert = QColor( "#ef7a6f" );
     } else {
         t.bg = QColor( "#eceeed" );
         t.panel = QColor( "#f2f3f2" );
@@ -53,6 +54,7 @@ InstrumentTheme InstrumentTheme::forMode( bool darkTheme ) {
         t.blue = QColor( "#006eaa" );
         t.green = QColor( "#286333" );
         t.violet = QColor( "#80439d" );
+        t.alert = QColor( "#b3261e" );
     }
     return t;
 }
@@ -67,7 +69,7 @@ QColor InstrumentTheme::channel( unsigned index ) const {
     case 2:
         return violet;
     default:
-        return violet; // MATH and anything beyond the named channels
+        return violet;
     }
 }
 
@@ -104,8 +106,8 @@ bool applyInstrumentTheme( QApplication *app, bool darkTheme ) {
         { "blue", t.blue },
         { "green", t.green },
         { "violet", t.violet },
+        { "alert", t.alert },
     };
-    // "\\b" stops "@plot" from swallowing the front of "@plotbar".
     for ( const auto &c : colors )
         sheet.replace( QRegularExpression( "@" + c.first + "\\b" ), c.second.name() );
     sheet.replace( "@variant", darkTheme ? "dark" : "light" );

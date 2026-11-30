@@ -36,11 +36,7 @@ class SpectrumGenerator : public Processor {
     std::vector< double > window;                                           ///< storage for the tapering window
     fftw_plan fftPlan_R2HC = nullptr;
     fftw_plan fftPlan_HC2R = nullptr;
-    /// Transform size the cached plans were built for. An FFTW plan is only
-    /// valid for the length it was planned with, so a change here has to
-    /// discard them - see discardFftPlans().
     int plannedSampleCount = 0;
-    /// \brief Drop the cached plans so the next transform builds them afresh.
     void discardFftPlans();
     QString note;
     const QString &calculateNote( double frequency );

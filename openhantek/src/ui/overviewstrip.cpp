@@ -17,7 +17,6 @@
 #include "viewconstants.h"
 #include "viewsettings.h"
 
-/// Strip height from the design.
 static const int STRIP_HEIGHT = 33;
 
 
@@ -51,8 +50,6 @@ void OverviewStrip::paintEvent( QPaintEvent *event ) {
 
     painter.fillRect( rect(), theme.plotbar );
 
-    // QRectF first: QRect::adjusted() takes ints, so a half pixel inset for
-    // crisp single pixel strokes would silently truncate to no inset at all.
     const QRectF plot = QRectF( rect() ).adjusted( 0.5, 0.5, -0.5, -0.5 );
 
     if ( lastData ) {
@@ -84,7 +81,7 @@ void OverviewStrip::paintEvent( QPaintEvent *event ) {
             for ( int column = 0; column < columns; ++column ) {
                 const size_t index = size_t( column );
                 if ( columnMin[ index ] > columnMax[ index ] )
-                    continue; // no sample landed in this column
+                    continue;
                 const double x = plot.left() + column;
                 const double yTop = plot.bottom() - ( double( columnMax[ index ] ) - MARGIN_BOTTOM ) / ySpan * plot.height();
                 const double yBottom = plot.bottom() - ( double( columnMin[ index ] ) - MARGIN_BOTTOM ) / ySpan * plot.height();
@@ -93,7 +90,6 @@ void OverviewStrip::paintEvent( QPaintEvent *event ) {
         }
     }
 
-    // The marker span: what the zoomed scope shows.
     const double marker0 = view->zoomStart;
     const double marker1 = view->zoomEnd;
     const double span = MARGIN_RIGHT - MARGIN_LEFT;
@@ -106,13 +102,11 @@ void OverviewStrip::paintEvent( QPaintEvent *event ) {
     tint.setAlpha( view->zoom ? 100 : 35 );
     painter.setBrush( tint );
     painter.drawRoundedRect( window, 2, 2 );
-    // The two grip marks the design puts inside the window's edges.
     painter.setPen( Qt::NoPen );
     painter.setBrush( theme.muted );
     painter.drawRect( QRectF( window.left() + 2, window.top() + 4, 2, 9 ) );
     painter.drawRect( QRectF( window.right() - 4, window.top() + 4, 2, 9 ) );
 
-    // Label, drawn over the trace with the strip's own background behind it.
     const QString caption =
         view->zoom ? tr( "ZOOM %1× · DRAG TO PAN" ).arg( 10 / ( marker1 - marker0 ), 0, 'f', 1 ) : tr( "OVERVIEW · DRAG TO ZOOM" );
     QFont captionFont = InstrumentUi::monoFont( 9 );

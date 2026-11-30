@@ -64,9 +64,6 @@ int Triggering::searchTriggerPoint( DSOsamples &result, Dso::Slope dsoSlope, int
     if ( searchBegin >= searchEnd )
         return 0;
 
-    // Trigger on departure from the threshold, including quantised plateaus.
-    // A flat trace never qualifies, while a pulse starting exactly at the
-    // threshold does. Testing >= on the current sample misses sine plateaus.
     double prev = samples[ size_t( searchBegin - 1 ) ];
     int swTriggerStart = 0;
     for ( int i = searchBegin; i < searchEnd; i++ ) {

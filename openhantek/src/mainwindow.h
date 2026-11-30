@@ -7,6 +7,7 @@
 #include <QList>
 #include <QMainWindow>
 #include <memory>
+#include <optional>
 
 #include "scopesettings.h"
 #include "usb/devicereconnectionsupervisor.h"
@@ -17,10 +18,6 @@ class SpectrumGenerator;
 class HantekDsoControl;
 class DsoSettings;
 class ExporterRegistry;
-class HorizontalDock;
-class TriggerDock;
-class SpectrumDock;
-class VoltageDock;
 class QAction;
 
 namespace Ui {
@@ -54,6 +51,7 @@ class MainWindow : public QMainWindow {
     QIcon iconPlay;
     QLineEdit *commandEdit = nullptr;
     QString lastSaveAsDir = "";
+    std::optional< Dso::TriggerMode > resumeModeAfterSingle;
 
     // Central widget
     InstrumentShell *instrumentShell = nullptr;

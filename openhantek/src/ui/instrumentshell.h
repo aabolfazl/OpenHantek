@@ -11,6 +11,8 @@
 
 class Inspector;
 class MeasurementPanel;
+class QAction;
+class QTimer;
 class OverviewStrip;
 class PPresult;
 class QLabel;
@@ -26,14 +28,6 @@ namespace Dso {
 struct ControlSpecification;
 }
 
-////////////////////////////////////////////////////////////////////////////////
-/// \brief The whole instrument workspace, from title bar to status strip.
-///
-/// Laid out as in the design: a title bar, a tool bar, a narrow icon rail down
-/// the left, the plot column in the middle, the inspector on the right and a
-/// status strip along the bottom. It is a plain QWidget rather than a
-/// QMainWindow arrangement - none of these regions is a dock, and none of them
-/// is meant to be torn off.
 class InstrumentShell : public QWidget {
     Q_OBJECT
 
@@ -43,32 +37,38 @@ class InstrumentShell : public QWidget {
 
     Inspector *inspectorPanel() const { return inspector; }
     ScopeCanvas *canvas() const { return scopeCanvas; }
+    MeasurementPanel *measurementPanel() const { return measurements; }
     void setExportMenu( QMenu *menu );
+    void addStatusWidget( QWidget *widget );
+    void setDocumentName( const QString &name );
 
   public slots:
     void showNew( std::shared_ptr< PPresult > analysedData );
-    /// \brief Reflect whether acquisition is running.
     void setSampling( bool running );
     void setTimebase( double timebase );
     void setSamplerate( double samplerate );
     void updateChannelChrome();
     void setDarkMode( bool dark );
     void setCursors( bool visible );
+    void setVoltageCursors( bool visible );
     void setViewMode( int mode );
     void stepTimebase( int direction );
     void syncSettings();
+    void showMessage( const QString &text, int timeoutMs = 0 );
+    void setConnected( bool connected, const QString &message = QString() );
 
   signals:
     void runStopRequested();
     void singleRequested();
     void autoSetupRequested();
-    void viewModeChanged( int mode ); ///< 0 oscilloscope, 1 spectrum, 2 XY
+    void viewModeChanged( int mode );
     void cursorsToggled( bool enabled );
     void timebaseSelected( double timebase );
     void triggerCentered();
     void settingsRequested();
 
   private:
+    void toggleInspector();
     QWidget *buildTitleBar( const QString &deviceName, bool demoMode );
     QWidget *buildToolBar();
     QWidget *buildIconRail();
@@ -91,6 +91,10 @@ class InstrumentShell : public QWidget {
     QToolButton *runStopButton = nullptr;
     QToolButton *cursorButton = nullptr;
     QToolButton *cursorRail = nullptr;
+    QToolButton *levelRail = nullptr;
+    QAction *timeCursorAction = nullptr;
+    QAction *levelCursorAction = nullptr;
+    QList< QAction * > cursorSourceActions;
     QToolButton *gridRail = nullptr;
     QToolButton *zoomRail = nullptr;
     QToolButton *traceRail = nullptr;
@@ -105,7 +109,12 @@ class InstrumentShell : public QWidget {
     QLabel *timebaseValue = nullptr;
     QLabel *statusAcquiring = nullptr;
     QLabel *statusSamples = nullptr;
+    QLabel *statusConnection = nullptr;
+    QLabel *statusMessage = nullptr;
+    QLabel *documentName = nullptr;
+    QWidget *statusExtras = nullptr;
+    QTimer *messageTimer = nullptr;
+    bool demo = false;
     QWidget *legendRow = nullptr;
-    /// Wall clock since the readouts last changed; see showNew().
     QElapsedTimer readoutClock;
 };

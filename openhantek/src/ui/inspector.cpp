@@ -19,14 +19,13 @@
 #include "hantekdso/controlspecification.h"
 #include "instrumenttheme.h"
 #include "instrumentwidgets.h"
+#include "post/analysissettings.h"
 #include "scopesettings.h"
 #include "utils/printutils.h"
 #include "viewsettings.h"
 
 using namespace InstrumentUi;
 
-// A compact native check control, painted with vectors at the display's scale.
-// QCheckBox keeps keyboard, focus and accessibility behaviour intact.
 class ChannelSwitch final : public QCheckBox {
   public:
     explicit ChannelSwitch( unsigned channel, const bool *reduced ) : channel( channel ), reduced( reduced ) {
@@ -81,7 +80,6 @@ class ChannelSwitch final : public QCheckBox {
     qreal position = 0;
 };
 
-/// Padding inside an inspector section, matching the design's 11px gutter.
 static const int SECTION_PAD = 11;
 
 
@@ -97,6 +95,7 @@ InspectorSection::InspectorSection( const QString &title, QWidget *trailing, QWi
     const QString icon = title == tr( "Vertical" )      ? "wave"
                          : title == tr( "Trigger" )     ? "trigger"
                          : title == tr( "Acquisition" ) ? "clock"
+                         : title == tr( "Spectrum" )    ? "spectrum"
                                                         : "sliders";
     glyph->setProperty( "vectorGlyph", icon );
     glyph->setPixmap( vectorIcon( icon ).pixmap( QSize( 14, 14 ), devicePixelRatioF() ) );
@@ -127,8 +126,6 @@ void InspectorSection::addLabelledRow( const QString &text, QWidget *control ) {
 }
 
 
-// ---------------------------------------------------------------- Inspector
-
 Inspector::Inspector( DsoSettingsScope *scope, const Dso::ControlSpecification *spec, DsoSettingsView *view, QWidget *parent )
     : QWidget( parent ), scope( scope ), spec( spec ), view( view ) {
     setObjectName( "inspector" );
@@ -158,6 +155,8 @@ Inspector::Inspector( DsoSettingsScope *scope, const Dso::ControlSpecification *
     columnLayout->addWidget( buildVertical() );
     columnLayout->addWidget( buildTrigger() );
     columnLayout->addWidget( buildAcquisition() );
+    columnLayout->addWidget( spectrumSection = buildSpectrum() );
+    spectrumSection->setVisible( view->viewMode == 1 );
     columnLayout->addWidget( buildDisplay() );
     columnLayout->addStretch( 1 );
 
@@ -178,7 +177,6 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
     cardLayout->setContentsMargins( 10, isMath ? 5 : 9, 10, isMath ? 5 : 9 );
     cardLayout->setSpacing( 8 );
 
-    // Header: coloured tag, name, role, enable toggle.
     QWidget *header = new QWidget();
     QHBoxLayout *headerLayout = new QHBoxLayout( header );
     headerLayout->setContentsMargins( 0, 0, 0, 0 );
@@ -189,8 +187,6 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
     row.tag->setObjectName( "channelTag" );
     row.tag->setAlignment( Qt::AlignCenter );
     row.tag->setFont( monoFont( 10 ) );
-    // The tag is the one place a channel colour appears in the inspector, so it
-    // is set from the theme rather than the stylesheet, which is colour-blind.
     row.tag->setStyleSheet( QString( "color:%1; border:1px solid %1; border-radius:1px;"
                                      "min-width:15px; max-width:15px; min-height:15px; max-height:15px;" )
                                 .arg( accent.name() ) );
@@ -199,7 +195,8 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
     QLabel *name = new QLabel( isMath ? tr( "Math" ) : tr( "Channel %1" ).arg( channel + 1 ) );
     name->setObjectName( "eyebrow" );
     headerLayout->addWidget( name );
-    headerLayout->addWidget( faint( isMath ? tr( "derived" ) : ( channel == 0 ? tr( "Input" ) : tr( "Output" ) ) ) );
+    if ( isMath )
+        headerLayout->addWidget( faint( tr( "derived" ) ) );
     headerLayout->addStretch( 1 );
 
     row.toggle = new ChannelSwitch( channel, &view->reducedMotion );
@@ -210,7 +207,6 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
     headerLayout->addWidget( row.toggle );
     cardLayout->addWidget( header );
 
-    // Scale.
     QWidget *scaleRow = new QWidget();
     QHBoxLayout *scaleLayout = new QHBoxLayout( scaleRow );
     scaleLayout->setContentsMargins( 0, 0, 0, 0 );
@@ -229,7 +225,6 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
     if ( !isMath )
         cardLayout->addWidget( scaleRow );
 
-    // Probe and coupling, or the math operation.
     QWidget *secondRow = new QWidget();
     QHBoxLayout *secondLayout = new QHBoxLayout( secondRow );
     secondLayout->setContentsMargins( 0, 0, 0, 0 );
@@ -275,9 +270,6 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
         }
         secondLayout->addWidget( row.misc );
 
-        // A compact latching button rather than a labelled checkbox: a check box
-        // plus the word "Invert" does not fit beside the probe and coupling
-        // selects inside a 270px panel, and the label ends up elided to "Inv".
         row.invert = new QToolButton();
         row.invert->setObjectName( "miniToggle" );
         row.invert->setText( tr( "Invert" ) );
@@ -305,7 +297,6 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
     row.secondRow = secondRow;
     channelRows.append( row );
 
-    // ---- signals
 
     connect( row.toggle, &QCheckBox::toggled, this, [ this, channel ]( bool checked ) {
         scope->voltage[ channel ].used = checked;
@@ -330,7 +321,6 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
             const double attenuation = channelRows[ int( channel ) ].probe->itemData( index ).toDouble();
             scope->voltage[ channel ].probeAttn = attenuation;
             refreshGainStrings( channel );
-            // Probe first: it scales the gain that the next signal reports.
             emit probeAttnChanged( channel, attenuation );
             emit gainChanged( channel, scope->gain( channel ) );
         } );
@@ -388,6 +378,17 @@ InspectorSection *Inspector::buildTrigger() {
     triggerEdge->setSegmentIcon( 0, "rise" );
     triggerEdge->setSegmentIcon( 1, "fall" );
     section->addLabelledRow( tr( "Edge" ), triggerEdge );
+
+    triggerFilter = new Segmented();
+    triggerFilter->addSegment( tr( "Off" ), tr( "Trigger on every edge, including fast ones" ) );
+    triggerFilter->addSegment( tr( "Low" ), tr( "Average 20 samples before detecting the edge" ) );
+    triggerFilter->addSegment( tr( "High" ), tr( "Average 400 samples: for slow or noisy signals" ) );
+    triggerFilter->setAccessibleName( tr( "Trigger noise filter" ) );
+    section->addLabelledRow( tr( "Filter" ), triggerFilter );
+    connect( triggerFilter, &Segmented::activated, this, [ this ]( int index ) {
+        scope->trigger.smooth = index;
+        emit triggerSmoothChanged( index );
+    } );
 
     QWidget *levelRow = new QWidget();
     QHBoxLayout *levelLayout = new QHBoxLayout( levelRow );
@@ -458,6 +459,22 @@ InspectorSection *Inspector::buildAcquisition() {
         emit timebaseSelected( timebase->itemData( index ).toDouble() );
     } );
 
+    if ( !spec->calfreqSteps.isEmpty() && !spec->isDemoDevice ) {
+        calibrationOutput = new InstrumentComboBox();
+        calibrationOutput->setFont( monoFont( 11 ) );
+        calibrationOutput->setAccessibleName( tr( "Calibration output frequency" ) );
+        calibrationOutput->setToolTip( tr( "Frequency of the square wave on the probe compensation terminal" ) );
+        for ( double frequency : spec->calfreqSteps )
+            calibrationOutput->addItem( valueToString( frequency, UNIT_HERTZ, frequency < 10e3 ? 3 : 0 ), frequency );
+        section->addLabelledRow( tr( "Cal. output" ), calibrationOutput );
+        connect( calibrationOutput, &QComboBox::currentIndexChanged, this, [ this ]( int index ) {
+            if ( index < 0 )
+                return;
+            scope->horizontal.calfreq = calibrationOutput->itemData( index ).toDouble();
+            emit calfreqChanged( scope->horizontal.calfreq );
+        } );
+    }
+
     if ( spec->isDemoDevice ) {
         auto *signal = new InstrumentComboBox();
         signal->setAccessibleName( tr( "Demo signal" ) );
@@ -466,6 +483,138 @@ InspectorSection *Inspector::buildAcquisition() {
         connect( signal, &QComboBox::currentIndexChanged, this, &Inspector::demoWaveformChanged );
     }
     return section;
+}
+
+
+InspectorSection *Inspector::buildSpectrum() {
+    InspectorSection *section = new InspectorSection( tr( "Spectrum" ) );
+
+    spectrumSpan = new InstrumentComboBox();
+    spectrumSpan->setFont( monoFont( 11 ) );
+    spectrumSpan->setAccessibleName( tr( "Spectrum span" ) );
+    spectrumSpan->setToolTip( tr( "Frequency range shown, from 0 Hz; at most half the sample rate" ) );
+    section->addLabelledRow( tr( "Span" ), spectrumSpan );
+    connect( spectrumSpan, &QComboBox::currentIndexChanged, this, [ this ]( int index ) {
+        if ( index < 0 )
+            return;
+        scope->horizontal.frequencybase = spectrumSpan->itemData( index ).toDouble() / DIVS_TIME;
+        emit spectrumDisplayChanged();
+    } );
+
+    spectrumScale = new InstrumentComboBox();
+    spectrumScale->setFont( monoFont( 11 ) );
+    spectrumScale->setAccessibleName( tr( "Spectrum scale" ) );
+    for ( double step : { 1., 2., 5., 10., 20. } )
+        spectrumScale->addItem( tr( "%1 dB/div" ).arg( step ), step );
+    section->addLabelledRow( tr( "Scale" ), spectrumScale );
+    connect( spectrumScale, &QComboBox::currentIndexChanged, this, [ this ]( int index ) {
+        if ( index < 0 )
+            return;
+        view->spectrumScale = spectrumScale->itemData( index ).toDouble();
+        emit spectrumDisplayChanged();
+    } );
+
+    spectrumTop = new InstrumentComboBox();
+    spectrumTop->setFont( monoFont( 11 ) );
+    spectrumTop->setAccessibleName( tr( "Spectrum reference level" ) );
+    spectrumTop->setToolTip( tr( "Level of the top graticule line" ) );
+    section->addLabelledRow( tr( "Top" ), spectrumTop );
+    connect( spectrumTop, &QComboBox::currentIndexChanged, this, [ this ]( int index ) {
+        if ( index < 0 )
+            return;
+        view->spectrumTop = spectrumTop->itemData( index ).toDouble();
+        emit spectrumDisplayChanged();
+    } );
+
+    windowFunction = new InstrumentComboBox();
+    windowFunction->setFont( monoFont( 11 ) );
+    windowFunction->setAccessibleName( tr( "FFT window" ) );
+    windowFunction->setToolTip( tr( "Hann or Hamming for general use, flat top for accurate amplitudes, rectangular for "
+                                    "transients that fit the record" ) );
+    for ( auto window : Dso::WindowFunctionEnum )
+        windowFunction->addItem( Dso::windowFunctionString( window ), int( window ) );
+    section->addLabelledRow( tr( "Window" ), windowFunction );
+    connect( windowFunction, &QComboBox::currentIndexChanged, this, [ this ]( int index ) {
+        if ( index >= 0 )
+            emit windowFunctionChanged( Dso::WindowFunction( windowFunction->itemData( index ).toInt() ) );
+    } );
+
+    spectrumPeaks = new QToolButton();
+    spectrumPeaks->setObjectName( "miniToggle" );
+    spectrumPeaks->setText( tr( "Peak per channel" ) );
+    spectrumPeaks->setAccessibleName( tr( "Spectrum peak markers" ) );
+    spectrumPeaks->setCheckable( true );
+    section->addLabelledRow( tr( "Markers" ), spectrumPeaks );
+    connect( spectrumPeaks, &QToolButton::toggled, this, [ this ]( bool on ) {
+        view->spectrumPeaks = on;
+        emit spectrumDisplayChanged();
+    } );
+
+    refreshSpectrumControls();
+    return section;
+}
+
+
+void Inspector::refreshSpectrumControls( double samplerate ) {
+    QSignalBlocker blockSpan( spectrumSpan ), blockScale( spectrumScale ), blockTop( spectrumTop ), blockPeaks( spectrumPeaks );
+    const double nyquist = ( samplerate > 0 ? samplerate : scope->horizontal.samplerate ) / 2;
+    spectrumSpan->clear();
+    for ( double decade = 1; decade <= nyquist; decade *= 10 )
+        for ( double mantissa : { 1., 2., 5. } )
+            if ( decade * mantissa >= 10 && decade * mantissa <= nyquist )
+                spectrumSpan->addItem( valueToString( decade * mantissa, UNIT_HERTZ, 3 ), decade * mantissa );
+    if ( spectrumSpan->count() == 0 )
+        spectrumSpan->addItem( valueToString( nyquist, UNIT_HERTZ, 3 ), nyquist );
+    const double wanted = scope->horizontal.frequencybase * DIVS_TIME;
+    int chosen = 0;
+    for ( int i = 0; i < spectrumSpan->count(); ++i )
+        if ( spectrumSpan->itemData( i ).toDouble() <= wanted * 1.0001 )
+            chosen = i;
+    spectrumSpan->setCurrentIndex( chosen );
+    const double span = spectrumSpan->itemData( chosen ).toDouble();
+    if ( std::abs( span - wanted ) > 1e-9 * span ) {
+        scope->horizontal.frequencybase = span / DIVS_TIME;
+        emit spectrumDisplayChanged();
+    }
+
+    const int scaleIndex = spectrumScale->findData( view->spectrumScale );
+    spectrumScale->setCurrentIndex( scaleIndex >= 0 ? scaleIndex : spectrumScale->findData( 10. ) );
+    view->spectrumScale = spectrumScale->currentData().toDouble();
+
+    const QString unit = QStringLiteral( "dB" ) + scope->analysis.dBsuffix();
+    spectrumTop->clear();
+    for ( int level = 60; level >= -120; level -= 10 )
+        spectrumTop->addItem( QStringLiteral( "%1%2 %3" ).arg( level > 0 ? "+" : "" ).arg( level ).arg( unit ), double( level ) );
+    const int topIndex = spectrumTop->findData( std::round( view->spectrumTop / 10 ) * 10 );
+    spectrumTop->setCurrentIndex( topIndex >= 0 ? topIndex : spectrumTop->findData( 20. ) );
+    view->spectrumTop = spectrumTop->currentData().toDouble();
+
+    spectrumPeaks->setChecked( view->spectrumPeaks );
+}
+
+
+void Inspector::setWindowFunction( Dso::WindowFunction window ) {
+    QSignalBlocker blocker( windowFunction );
+    windowFunction->setCurrentIndex( windowFunction->findData( int( window ) ) );
+}
+
+
+void Inspector::setViewMode( int mode ) {
+    spectrumSection->setVisible( mode == 1 );
+}
+
+
+void Inspector::setSamplerateSteps( const QList< double > &steps ) {
+    if ( steps.isEmpty() )
+        return;
+    QSignalBlocker blocker( sampleRate );
+    sampleRate->clear();
+    for ( double rate : steps )
+        if ( sampleRate->findData( rate ) < 0 )
+            sampleRate->addItem( valueToString( rate, UNIT_SAMPLES, 3 ) + tr( "/s" ), rate );
+    const int index = sampleRate->findData( scope->horizontal.samplerate );
+    if ( index >= 0 )
+        sampleRate->setCurrentIndex( index );
 }
 
 
@@ -484,10 +633,10 @@ InspectorSection *Inspector::buildDisplay() {
         view->interpolation = Dso::InterpolationMode( interpolation->itemData( index ).toInt() );
         emit interpolationChanged();
     } );
-    auto *intensity = new QSlider( Qt::Horizontal );
+    auto *intensity = traceIntensity = new QSlider( Qt::Horizontal );
     intensity->setAccessibleName( tr( "Trace intensity" ) );
     intensity->setRange( 10, 100 );
-    intensity->setValue( 90 );
+    intensity->setValue( view->traceIntensity );
     auto sliderRow = [ & ]( const QString &title, QSlider *slider ) {
         auto *row = new QWidget();
         auto *layout = new QHBoxLayout( row );
@@ -503,10 +652,10 @@ InspectorSection *Inspector::buildDisplay() {
         section->addLabelledRow( title, row );
     };
     sliderRow( tr( "Intensity" ), intensity );
-    auto *grid = new QSlider( Qt::Horizontal );
+    auto *grid = gridIntensity = new QSlider( Qt::Horizontal );
     grid->setAccessibleName( tr( "Grid intensity" ) );
     grid->setRange( 0, 100 );
-    grid->setValue( 35 );
+    grid->setValue( view->gridIntensity );
     sliderRow( tr( "Grid" ), grid );
     connect( intensity, &QSlider::valueChanged, this, &Inspector::traceIntensityChanged );
     connect( grid, &QSlider::valueChanged, this, &Inspector::gridIntensityChanged );
@@ -565,12 +714,35 @@ void Inspector::loadSettings() {
     setTriggerSource( scope->trigger.source );
     setSamplerate( scope->horizontal.samplerate );
     setTimebase( scope->horizontal.timebase );
-    // Applies the ROLL rule to the freshly built segments: it is only valid
-    // above 100 ms/div and must not be on offer at ordinary timebases.
     timebaseChanged( scope->horizontal.timebase );
     setTriggerMode( scope->trigger.mode );
     updateTriggerLevel();
+    triggerFilter->setCurrentIndex( std::clamp( scope->trigger.smooth, 0, triggerFilter->count() - 1 ) );
+    if ( calibrationOutput ) {
+        QSignalBlocker blocker( calibrationOutput );
+        const int index = calibrationOutput->findData( scope->horizontal.calfreq );
+        if ( index >= 0 )
+            calibrationOutput->setCurrentIndex( index );
+    }
+    {
+        QSignalBlocker trace( traceIntensity ), grid( gridIntensity );
+        traceIntensity->setValue( view->traceIntensity );
+        gridIntensity->setValue( view->gridIntensity );
+    }
+    for ( auto &channel : scope->voltage )
+        channel.visible = channel.used;
+    refreshSpectrumControls();
     refreshTheme();
+}
+
+
+void Inspector::stepGain( ChannelID channel, int direction ) {
+    if ( int( channel ) >= channelRows.size() || !scope->voltage[ channel ].used )
+        return;
+    QComboBox *scale = channelRows[ int( channel ) ].scale;
+    const int next = std::clamp( scale->currentIndex() + ( direction > 0 ? 1 : -1 ), 0, scale->count() - 1 );
+    if ( next != scale->currentIndex() )
+        scale->setCurrentIndex( next );
 }
 
 
@@ -608,8 +780,12 @@ void Inspector::setProbeAttn( ChannelID channel, double attenuation ) {
         return;
     QComboBox *probe = channelRows[ int( channel ) ].probe;
     QSignalBlocker blocker( probe );
-    const int index = probe->findData( int( attenuation ) );
-    probe->setCurrentIndex( index < 0 ? 0 : index );
+    int index = probe->findData( attenuation );
+    if ( index < 0 ) {
+        probe->addItem( QString::number( attenuation, 'g', 12 ) + QStringLiteral( "×" ), attenuation );
+        index = probe->count() - 1;
+    }
+    probe->setCurrentIndex( index );
 }
 
 
@@ -653,6 +829,8 @@ void Inspector::setSamplerate( double samplerate ) {
     const int index = sampleRate->findData( samplerate );
     if ( index >= 0 )
         sampleRate->setCurrentIndex( index );
+    if ( spectrumSpan )
+        refreshSpectrumControls( samplerate );
 }
 
 
@@ -660,8 +838,7 @@ void Inspector::setTimebase( double timebaseValue ) {
     QSignalBlocker blocker( timebase );
     if ( timebase->property( "maximumTimebase" ).toDouble() != scope->horizontal.maxTimebase ) {
         timebase->clear();
-        for ( double base : { 1e-6, 2e-6, 5e-6, 1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3,
-                              5e-3, 1e-2, 2e-2, 5e-2, .1,   .2,   .5,   1.,   2.,   5.,   10. } )
+        for ( double base : timebaseSteps() )
             if ( base <= scope->horizontal.maxTimebase || base == timebaseValue )
                 timebase->addItem( valueToString( base, UNIT_SECONDS, 3 ) + tr( "/div" ), base );
         timebase->setProperty( "maximumTimebase", scope->horizontal.maxTimebase );

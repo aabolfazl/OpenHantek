@@ -8,7 +8,6 @@
 #include <vector>
 
 namespace WaveformGeometry {
-// Windowed sinc is display reconstruction, never an input to measurements.
 inline double sincValue( const std::vector< double > &samples, double index ) {
     const auto nearest = long( std::round( index ) );
     if ( std::abs( index - nearest ) < 1e-10 && nearest >= 0 && nearest < long( samples.size() ) )
@@ -25,8 +24,6 @@ inline double sincValue( const std::vector< double > &samples, double index ) {
     return std::abs( weight ) > 1e-10 ? sum / weight : 0;
 }
 
-// Coordinates are original sample index and voltage, independent of the viewport.
-// Dense records retain first/min/max/last in chronological order, including single-sample pulses.
 inline QPolygonF trace( const std::vector< double > &samples, double first, double count, int columns,
                         Dso::InterpolationMode interpolation ) {
     QPolygonF output;
@@ -68,4 +65,4 @@ inline QPolygonF trace( const std::vector< double > &samples, double first, doub
     }
     return output;
 }
-} // namespace WaveformGeometry
+}

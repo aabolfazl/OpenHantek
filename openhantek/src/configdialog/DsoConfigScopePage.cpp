@@ -68,7 +68,6 @@ DsoConfigScopePage::DsoConfigScopePage( DsoSettings *settings, QWidget *parent )
     exportScaleSpinBox->setValue( settings->view.exportScaleValue );
     zoomLayout = new QGridLayout();
     row = 0;
-    // The vector workspace exports its visible viewport directly.
     zoomHeightLabel->setParent( this );
     zoomHeightLabel->hide();
     zoomHeightComboBox->setParent( this );

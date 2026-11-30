@@ -1044,7 +1044,7 @@
     <name>Inspector</name>
     <message>
         <location filename="../src/ui/inspector.cpp" line="140"/>
-        <location filename="../src/ui/inspector.cpp" line="682"/>
+        <location filename="../src/ui/inspector.cpp" line="688"/>
         <source>LIVE</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1324,17 +1324,17 @@
         <translation type="unfinished">Rejilla</translation>
     </message>
     <message>
-        <location filename="../src/ui/inspector.cpp" line="682"/>
+        <location filename="../src/ui/inspector.cpp" line="688"/>
         <source>HOLD</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/inspector.cpp" line="651"/>
+        <location filename="../src/ui/inspector.cpp" line="657"/>
         <source>/s</source>
         <translation type="unfinished">/s</translation>
     </message>
     <message>
-        <location filename="../src/ui/inspector.cpp" line="666"/>
+        <location filename="../src/ui/inspector.cpp" line="672"/>
         <source>/div</source>
         <translation type="unfinished">/div</translation>
     </message>
@@ -2394,7 +2394,7 @@ Double-click the overview to see the full capture.</source>
     </message>
     <message>
         <location filename="../src/ui/measurementpanel.cpp" line="55"/>
-        <location filename="../src/ui/measurementpanel.cpp" line="235"/>
+        <location filename="../src/ui/measurementpanel.cpp" line="231"/>
         <source>Live · full acquisition</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2424,37 +2424,37 @@ Double-click the overview to see the full capture.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/measurementpanel.cpp" line="223"/>
+        <location filename="../src/ui/measurementpanel.cpp" line="219"/>
         <source>CH2 %1 %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/measurementpanel.cpp" line="224"/>
+        <location filename="../src/ui/measurementpanel.cpp" line="220"/>
         <source>lags</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/measurementpanel.cpp" line="224"/>
+        <location filename="../src/ui/measurementpanel.cpp" line="220"/>
         <source>leads</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/measurementpanel.cpp" line="228"/>
+        <location filename="../src/ui/measurementpanel.cpp" line="224"/>
         <source>Δφ —</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/measurementpanel.cpp" line="231"/>
+        <location filename="../src/ui/measurementpanel.cpp" line="227"/>
         <source>AC/DC coupling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/measurementpanel.cpp" line="231"/>
+        <location filename="../src/ui/measurementpanel.cpp" line="227"/>
         <source>DC coupling</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/measurementpanel.cpp" line="235"/>
+        <location filename="../src/ui/measurementpanel.cpp" line="231"/>
         <source>Held acquisition</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3132,57 +3132,57 @@ Double-click the overview to see the full capture.</source>
         <translation type="obsolete">Medición o zoom del marcador &apos;1&apos; y &apos;2&apos;, arrastre a la izquierda o a la derecha</translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="25"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="30"/>
         <source>Oscilloscope plot</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="26"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="31"/>
         <source>Drag the numbered channel markers to offset traces. Drag T to move the trigger. Drag A and B to measure.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="66"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="71"/>
         <source>FREQUENCY DOMAIN · FFT</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="67"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="72"/>
         <source>XY · CH1 × CH2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="68"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="73"/>
         <source>TIME DOMAIN</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="69"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="74"/>
         <source>SAMPLES</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="69"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="74"/>
         <source>LINEAR</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="69"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="74"/>
         <source>SAMPLE &amp; HOLD</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="69"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="74"/>
         <source>SINC</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="72"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="77"/>
         <source> · 8-BIT SAMPLES</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/scopecanvas.cpp" line="292"/>
+        <location filename="../src/ui/scopecanvas.cpp" line="316"/>
         <source>Waiting for acquisition…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3450,24 +3450,24 @@ Double-click the overview to see the full capture.</source>
 <context>
     <name>main</name>
     <message>
-        <location filename="../src/main.cpp" line="130"/>
-        <location filename="../src/main.cpp" line="169"/>
+        <location filename="../src/main.cpp" line="131"/>
+        <location filename="../src/main.cpp" line="171"/>
         <source>Show the international interface, do not translate</source>
         <translation>Mostrar la interfaz internacional, no traducir</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="154"/>
+        <location filename="../src/main.cpp" line="155"/>
         <source>Load config file</source>
         <translation>Cargar archivo de configuración</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="155"/>
-        <location filename="../src/main.cpp" line="198"/>
+        <location filename="../src/main.cpp" line="156"/>
+        <location filename="../src/main.cpp" line="200"/>
         <source>File</source>
         <translation>Archivo</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="158"/>
+        <location filename="../src/main.cpp" line="159"/>
         <source>Demo mode without scope HW</source>
         <translation>Modo de demostración sin osciloscopio HW</translation>
     </message>
@@ -3476,7 +3476,7 @@ Double-click the overview to see the full capture.</source>
         <translation type="vanished">Usar OpenGL ES en vez de OpenGL</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="164"/>
+        <location filename="../src/main.cpp" line="166"/>
         <source>Do not connect automatically</source>
         <translation>No conectar automáticamente</translation>
     </message>
@@ -3489,72 +3489,72 @@ Double-click the overview to see the full capture.</source>
         <translation type="vanished">Forzar OpenGL SL versión 1.50</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="171"/>
+        <location filename="../src/main.cpp" line="173"/>
         <source>Define the system font</source>
         <translation>Definir la fuente del sistema</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="172"/>
+        <location filename="../src/main.cpp" line="174"/>
         <source>Font</source>
         <translation>Fuente</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="176"/>
+        <location filename="../src/main.cpp" line="178"/>
         <source>Set the font size (default = %1, 0: automatic from dpi)</source>
         <translation>Establecer el tamaño de fuente (por defecto = %1, 0: automático de dpi)</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="178"/>
+        <location filename="../src/main.cpp" line="180"/>
         <source>Size</source>
         <translation>Tamaño</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="182"/>
+        <location filename="../src/main.cpp" line="184"/>
         <source>Set the font weight (default = %1)</source>
         <translation>Establecer el peso de fuente (por defecto = %1)</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="183"/>
+        <location filename="../src/main.cpp" line="185"/>
         <source>Weight</source>
         <translation>Peso</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="186"/>
+        <location filename="../src/main.cpp" line="188"/>
         <source>Set the font condensed value (default = %1)</source>
         <translation>Establecer el valor condensado de la fuente (por defecto = %1)</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="187"/>
+        <location filename="../src/main.cpp" line="189"/>
         <source>Condensed</source>
         <translation>Condensado</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="190"/>
+        <location filename="../src/main.cpp" line="192"/>
         <source>Reset persistent settings, start with default</source>
         <translation>Restablecer la configuración persistente, comenzar con la predeterminada</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="193"/>
+        <location filename="../src/main.cpp" line="195"/>
         <source>Verbose tracing of program startup, ui and processing steps</source>
         <translation>Seguimiento detallado del inicio del programa, la interfaz de usuario y los pasos de procesamiento</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="194"/>
+        <location filename="../src/main.cpp" line="196"/>
         <source>Level</source>
         <translation>Nivel</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="197"/>
+        <location filename="../src/main.cpp" line="199"/>
         <source>Development aid: save the main window as PNG and exit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="202"/>
+        <location filename="../src/main.cpp" line="204"/>
         <source>Milliseconds to wait before --screenshot grabs (default = 1500)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="203"/>
+        <location filename="../src/main.cpp" line="205"/>
         <source>ms</source>
         <translation type="unfinished"></translation>
     </message>

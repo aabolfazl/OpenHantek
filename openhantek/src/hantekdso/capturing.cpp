@@ -8,13 +8,6 @@
 #include <cmath>
 
 
-/// \brief Fill an interleaved CH1/CH2 buffer with each channel's zero level.
-///
-/// Writing the pair inside the loop and testing the bound only once per pair
-/// steps one past the end on an odd length. That cannot happen today - the
-/// buffer is always a multiple of 1024 - but the loop should not depend on a
-/// rule enforced in grossSampleCount() two files away, so the bound is checked
-/// for each write instead.
 void CapturingThread::fillWithChannelOffsets( std::vector< unsigned char > &buffer ) const {
     for ( size_t index = 0; index < buffer.size(); ++index )
         buffer[ index ] = hdc->channelOffset[ index & 1 ];

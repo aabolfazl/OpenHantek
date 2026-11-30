@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Opt-in integration checks against the running demo acquisition pipeline.
 #include "configdialog/configdialog.h"
 #include "dsosettings.h"
 #include "exporting/exportcsv.h"
@@ -9,6 +8,7 @@
 #include "ui/animatedreveal.h"
 #include "ui/inspector.h"
 #include "ui/instrumentshell.h"
+#include "ui/measurementpanel.h"
 #include "ui/instrumenttheme.h"
 #include "ui/overviewstrip.h"
 #include "ui/scopecanvas.h"
@@ -38,6 +38,7 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
     auto &view = settings->view;
     const bool originalDark = instrumentTheme().dark;
     settings->alwaysSave = false;
+    shell->measurementPanel()->setStatisticsVisible( false );
     qApp->setAttribute( Qt::AA_DontUseNativeDialogs, true );
     int failures = 0, passed = 0;
     QStringList lines;
@@ -252,8 +253,6 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
     button( "Run or stop acquisition" )->click();
     QTest::qWait( 150 );
     check( wait( [ & ] { return button( "Run" ); } ), "Stop acknowledged after math operations" );
-    // The capture thread may finish an in-flight USB/demo block after Stop.
-    // Require stability over several display intervals, then compare sample values.
     auto settled = canvas->data();
     QElapsedTimer stable;
     stable.start();
@@ -358,9 +357,8 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
         menu->hide();
         window->grab().save( QString( "/tmp/openhantek-verified-%1.png" ).arg( dark ? "dark" : "light" ) );
     }
-    // Exercise actual menu -> save dialog -> PNG/CSV/JSON file, and cancellation.
     auto saveAction = [ & ]( QAction *action, const QString &path ) {
-        QFile::remove( path ); // Only these generated /tmp test outputs.
+        QFile::remove( path );
         bool dialogSeen = false;
         QTimer poll;
         poll.setInterval( 30 );
@@ -409,7 +407,6 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
     };
     cancelModal( [ & ] { menu->actions()[ 0 ]->trigger(); }, "Cancel SVG save leaves the capture intact" );
     cancelModal( [ & ] { button( "Settings" )->click(); }, "Settings opens and cancels" );
-    // Preferences operate on the actual dialog and the live workspace.
     const bool oldReduced = view.reducedMotion;
     const QVariant oldStoredMotion = QSettings().value( "view/reducedMotion" );
     const auto oldInterpolation = view.interpolation;

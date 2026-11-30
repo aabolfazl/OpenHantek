@@ -10,7 +10,6 @@ endif()
 
 
 find_package(Qt6PrintSupport REQUIRED)
-# No OpenGL: the scope is drawn with QPainter.
 find_package(Qt6 REQUIRED COMPONENTS Svg)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
@@ -25,7 +24,7 @@ endif()
 
 # include directories
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
-include_directories(src/ src/hantekdso src/widgets src/docks src/configdialog)
+include_directories(src/ src/hantekdso src/widgets src/configdialog)
 
 # collect sources and other files
 file(GLOB_RECURSE SRC "src/*.cpp")
@@ -115,7 +114,7 @@ endif()
 option(BUILD_UI_TESTS "Build native workspace regression tests" OFF)
 if(BUILD_UI_TESTS)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    target_sources(OpenHantek PRIVATE workspace-smoke.cpp)
+    target_sources(OpenHantek PRIVATE workspace-smoke.cpp hardware-checks.cpp)
     target_link_libraries(OpenHantek Qt6::Test)
     target_compile_definitions(OpenHantek PRIVATE OPENHANTEK_UI_CHECKS)
     add_executable(workspace-tests workspace-tests.cpp
@@ -123,6 +122,7 @@ if(BUILD_UI_TESTS)
         src/ui/measurementpanel.cpp src/ui/scopecanvas.cpp src/ui/overviewstrip.cpp src/ui/instrumentshell.cpp
         src/hantekdso/controlspecification.cpp src/hantekdso/controlsettings.cpp src/hantekdso/enums.cpp src/hantekdso/mathmodes.cpp src/hantekdso/triggering.cpp
         src/hantekprotocol/controlStructs.cpp src/hantekprotocol/controlcommand.cpp
-        src/post/ppresult.cpp src/utils/printutils.cpp res/application.qrc)
+        src/post/ppresult.cpp src/post/measurements.cpp src/post/analysissettings.cpp src/utils/printutils.cpp
+        res/application.qrc)
     target_link_libraries(workspace-tests Qt6::Widgets Qt6::Svg Qt6::Test)
 endif()

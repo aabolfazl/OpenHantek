@@ -90,6 +90,7 @@ int main( int argc, char *argv[] ) {
     bool demoMode = false;
 #ifdef OPENHANTEK_UI_CHECKS
     bool verifyWorkspace = false;
+    bool verifyHardware = false;
 #endif
     bool autoConnect = true;
     bool useLocale = true;       // the command line option
@@ -103,8 +104,8 @@ int main( int argc, char *argv[] ) {
     int toolTipVisible = 1;             // start with tooltips
     bool styleFusion = false;           // use system style
     QString configFileName = QString();
-    QString screenshotFileName = QString(); // dev aid: grab the main window to a PNG, then quit
-    int screenshotDelay = 1500;             // ms to let the UI settle before grabbing
+    QString screenshotFileName = QString();
+    int screenshotDelay = 1500;
 
     { // do this early at program start ...
         // get font size and other global program settings:
@@ -159,12 +160,11 @@ int main( int argc, char *argv[] ) {
         p.addOption( demoModeOption );
 #ifdef OPENHANTEK_UI_CHECKS
         p.addOption( QCommandLineOption( "verify-workspace", "Run the demo workspace integration checks and exit" ) );
+        p.addOption( QCommandLineOption( "verify-hardware", "Test connected hardware with both probes on its square-wave output and exit" ) );
 #endif
         QCommandLineOption noAutoConnectOption( "noAutoConnect",
                                                 QCoreApplication::translate( "main", "Do not connect automatically" ) );
         p.addOption( noAutoConnectOption );
-        // --useGLES / --useGLSL120 / --useGLSL150 are gone with the OpenGL
-        // renderer they selected.
         QCommandLineOption intOption( { "i", "international" },
                                       QCoreApplication::translate( "main", "Show the international interface, do not translate" ) );
         p.addOption( intOption );
@@ -208,6 +208,11 @@ int main( int argc, char *argv[] ) {
         demoMode = p.isSet( demoModeOption );
 #ifdef OPENHANTEK_UI_CHECKS
         verifyWorkspace = p.isSet( "verify-workspace" );
+        verifyHardware = p.isSet( "verify-hardware" );
+        if ( verifyHardware && ( demoMode || verifyWorkspace ) ) {
+            qCritical() << "Hardware verification cannot run in demo mode";
+            return 2;
+        }
         if ( verifyWorkspace )
             demoMode = true;
 #endif
@@ -307,9 +312,6 @@ int main( int argc, char *argv[] ) {
     }
     openHantekApplication.setPalette( palette );
 
-    // Instrument workspace styling on top of the palette. The palette is fully
-    // resolved here - for "auto" it holds the system colours - so its window
-    // lightness says which variant to use without asking the platform.
     const bool darkTheme = palette.color( QPalette::Window ).lightness() < 128;
     if ( !applyInstrumentTheme( &openHantekApplication, darkTheme ) )
         qWarning() << "could not load :/style/instrument.qss";
@@ -397,6 +399,12 @@ int main( int argc, char *argv[] ) {
         scopeDevice = std::unique_ptr< ScopeDevice >( new ScopeDevice() );
     }
 
+#ifdef OPENHANTEK_UI_CHECKS
+    if ( verifyHardware && !scopeDevice->isRealHW() ) {
+        qCritical() << "Hardware verification requires a physical USB device";
+        return 2;
+    }
+#endif
     // Here we have either a connected scope device or a demo device w/o hardware
     const DSOModel *model = scopeDevice->getModel();
     if ( verboseLevel )
@@ -471,11 +479,6 @@ int main( int argc, char *argv[] ) {
     QObject::connect( &postProcessing, &PostProcessing::processingFinished, &exportRegistry, &ExporterRegistry::input,
                       Qt::DirectConnection );
 
-    // No OpenGL setup here any more. The scope is drawn with QPainter, and the
-    // probe that used to pick a GLSL version created a context before the
-    // platform screen was ready - QScreen::handle() came back null inside
-    // QCocoaGLContext::updateSurfaceFormat() and took the process down on
-    // startup.
 
     //////// Prepare visual appearance ////////
     // prepare the font size, style and theme settings for the scope application
@@ -519,6 +522,13 @@ int main( int argc, char *argv[] ) {
                       &MainWindow::exporterStatusChanged );
     openHantekMainWindow.show();
 #ifdef OPENHANTEK_UI_CHECKS
+    if ( verifyHardware ) {
+        settings.alwaysSave = false;
+        QTimer::singleShot( 1500, &openHantekMainWindow, [ & ] {
+            extern int runHardwareChecks( MainWindow *, DsoSettings *, ExporterRegistry * );
+            QCoreApplication::exit( runHardwareChecks( &openHantekMainWindow, &settings, &exportRegistry ) );
+        } );
+    }
     if ( verifyWorkspace ) {
         settings.alwaysSave = false;
         QTimer::singleShot( 1200, &openHantekMainWindow, [ & ] {
@@ -528,10 +538,6 @@ int main( int argc, char *argv[] ) {
     }
 #endif
 
-    // Development aid: let the UI settle, grab the window into a PNG and quit.
-    // Used to iterate on the look of the GUI without a human in the loop.
-    // Needs a device or --demoMode: with neither, the device selection dialog
-    // runs a nested modal loop that quit() does not unwind, and this hangs.
     if ( !screenshotFileName.isEmpty() ) {
         QTimer::singleShot( screenshotDelay, &openHantekMainWindow, [ & ]() {
             const QPixmap shot = openHantekMainWindow.grab();

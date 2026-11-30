@@ -89,6 +89,11 @@ bool DsoSettings::loadFromFile( const QString &filename ) {
         qDebug() << " DsoSettings::loadFilename()" << filename;
     if ( QFileInfo( filename ).isReadable() ) {
         std::unique_ptr< QSettings > local = std::unique_ptr< QSettings >( new QSettings( filename, QSettings::IniFormat ) );
+        if ( local->status() == QSettings::NoError &&
+             local->value( "configuration/version", 0 ).toUInt() < CONFIG_VERSION ) {
+            qWarning() << "Config file" << filename << "is from an incompatible version; not loaded";
+            return false;
+        }
         if ( local->status() == QSettings::NoError ) {
             storeSettings.swap( local );
             load();
@@ -164,8 +169,7 @@ void DsoSettings::load() {
             scope.spectrum[ channel ].magnitude = storeSettings->value( "magnitude" ).toDouble();
         if ( storeSettings->contains( "offset" ) )
             scope.spectrum[ channel ].offset = storeSettings->value( "offset" ).toDouble();
-        if ( storeSettings->contains( "used" ) )
-            scope.spectrum[ channel ].used = storeSettings->value( "used" ).toBool();
+        scope.spectrum[ channel ].used = false;
         storeSettings->beginGroup( "cursor" );
         if ( storeSettings->contains( "shape" ) )
             scope.spectrum[ channel ].cursor.shape =
@@ -326,6 +330,25 @@ void DsoSettings::load() {
         view.cursorGridPosition = Qt::ToolBarArea( storeSettings->value( "cursorGridPosition" ).toUInt() );
     if ( storeSettings->contains( "cursorsVisible" ) )
         view.cursorsVisible = storeSettings->value( "cursorsVisible" ).toBool();
+    view.voltageCursorsVisible = storeSettings->value( "voltageCursorsVisible", view.voltageCursorsVisible ).toBool();
+    for ( int cursor = 0; cursor < 2; ++cursor )
+        view.voltageCursor[ cursor ] = qBound(
+            MARGIN_BOTTOM, storeSettings->value( QString( "voltageCursor%1" ).arg( cursor ), view.voltageCursor[ cursor ] ).toDouble(),
+            MARGIN_TOP );
+    view.voltageCursorSource = storeSettings->value( "voltageCursorSource", 0 ).toUInt();
+    if ( view.voltageCursorSource >= scope.voltage.size() )
+        view.voltageCursorSource = 0;
+    view.gridVisible = storeSettings->value( "gridVisible", view.gridVisible ).toBool();
+    view.traceIntensity = qBound( 10, storeSettings->value( "traceIntensity", view.traceIntensity ).toInt(), 100 );
+    view.gridIntensity = qBound( 0, storeSettings->value( "gridIntensity", view.gridIntensity ).toInt(), 100 );
+    view.viewMode = qBound( 0, storeSettings->value( "viewMode", view.viewMode ).toInt(), 2 );
+    view.spectrumScale = qBound( 1.0, storeSettings->value( "spectrumScale", view.spectrumScale ).toDouble(), 50.0 );
+    view.spectrumTop = qBound( -200.0, storeSettings->value( "spectrumTop", view.spectrumTop ).toDouble(), 100.0 );
+    view.spectrumPeaks = storeSettings->value( "spectrumPeaks", view.spectrumPeaks ).toBool();
+    view.inspectorVisible = storeSettings->value( "inspectorVisible", view.inspectorVisible ).toBool();
+    view.measurements = storeSettings->value( "measurements", view.measurements ).toStringList();
+    view.measurementStatistics = storeSettings->value( "measurementStatistics", view.measurementStatistics ).toBool();
+    view.measurementGateCursors = storeSettings->value( "measurementGateCursors", view.measurementGateCursors ).toBool();
     storeSettings->endGroup(); // view
 
     storeSettings->beginGroup( "window" );
@@ -496,6 +519,21 @@ void DsoSettings::save() {
     storeSettings->setValue( "exportScaleValue", view.exportScaleValue );
     storeSettings->setValue( "cursorGridPosition", view.cursorGridPosition );
     storeSettings->setValue( "cursorsVisible", view.cursorsVisible );
+    storeSettings->setValue( "voltageCursorsVisible", view.voltageCursorsVisible );
+    for ( int cursor = 0; cursor < 2; ++cursor )
+        storeSettings->setValue( QString( "voltageCursor%1" ).arg( cursor ), view.voltageCursor[ cursor ] );
+    storeSettings->setValue( "voltageCursorSource", view.voltageCursorSource );
+    storeSettings->setValue( "gridVisible", view.gridVisible );
+    storeSettings->setValue( "traceIntensity", view.traceIntensity );
+    storeSettings->setValue( "gridIntensity", view.gridIntensity );
+    storeSettings->setValue( "viewMode", view.viewMode );
+    storeSettings->setValue( "spectrumScale", view.spectrumScale );
+    storeSettings->setValue( "spectrumTop", view.spectrumTop );
+    storeSettings->setValue( "spectrumPeaks", view.spectrumPeaks );
+    storeSettings->setValue( "inspectorVisible", view.inspectorVisible );
+    storeSettings->setValue( "measurements", view.measurements );
+    storeSettings->setValue( "measurementStatistics", view.measurementStatistics );
+    storeSettings->setValue( "measurementGateCursors", view.measurementGateCursors );
     storeSettings->endGroup(); // view
 
     // Program window geometry and state

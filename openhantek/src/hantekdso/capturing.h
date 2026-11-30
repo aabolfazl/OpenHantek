@@ -10,8 +10,6 @@ class CapturingThread : public QThread {
 
   public:
     CapturingThread( HantekDsoControl *hdc );
-    // No quitCapturing() here: it had no callers, and shutdown goes through
-    // QThread::requestInterruption(), which run() already checks.
 
   private:
     void run() override;

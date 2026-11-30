@@ -6,8 +6,6 @@
 #include <QWidget>
 #include <algorithm>
 
-// Clips a stable child instead of squeezing its layout while a panel opens.
-// Reversals start at the current extent; there are no deferred hide callbacks.
 class AnimatedReveal : public QWidget {
   public:
     AnimatedReveal( QWidget *content, Qt::Orientation axis, const bool *reducedMotion, QWidget *parent = nullptr )

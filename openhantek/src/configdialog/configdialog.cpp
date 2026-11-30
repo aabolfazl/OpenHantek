@@ -27,7 +27,6 @@
 using namespace InstrumentUi;
 
 namespace {
-// Native vector previews stay sharp at every display scale.
 class ThemeChoice : public QAbstractButton {
   public:
     ThemeChoice( bool dark, const QString &name ) : dark( dark ) {
@@ -92,7 +91,7 @@ QWidget *scrollPage( QWidget *page ) {
     scroll->setWidget( page );
     return scroll;
 }
-} // namespace
+}
 
 DsoConfigDialog::DsoConfigDialog( DsoSettings *settings, QWidget *parent )
     : QDialog( parent ), settings( settings ), savedDark( instrumentTheme().dark ),
