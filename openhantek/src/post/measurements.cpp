@@ -102,13 +102,14 @@ QStringList defaultKeys() {
 QString format( Kind kind, double value, Unit voltageUnit ) {
     if ( !std::isfinite( value ) )
         return QStringLiteral( "—" );
+    const double rounded = QString::number( value, 'g', 4 ).toDouble();
     switch ( quantity( kind ) ) {
     case Quantity::Voltage:
-        return valueToString( std::abs( value ) < 1e-9 ? 0.0 : value, voltageUnit, 4 );
+        return valueToString( std::abs( value ) < 1e-9 ? 0.0 : rounded, voltageUnit, 4 );
     case Quantity::Time:
-        return valueToString( value, UNIT_SECONDS, 4 );
+        return valueToString( rounded, UNIT_SECONDS, 4 );
     case Quantity::Frequency:
-        return valueToString( value, UNIT_HERTZ, 4 );
+        return valueToString( rounded, UNIT_HERTZ, 4 );
     case Quantity::Percent:
         return QString::number( value, 'f', 2 ) + QStringLiteral( " %" );
     }
@@ -287,6 +288,39 @@ double sampleIndexAt( int triggeredPosition, double triggerPosition, double time
     const double perDivision = timebase / interval;
     const double first = triggeredPosition ? triggeredPosition - triggerPosition * DIVS_TIME * perDivision - 1 : 0;
     return first + ( division - MARGIN_LEFT ) * perDivision;
+}
+
+
+std::vector< SpectrumPeak > spectrumPeaks( const std::vector< double > &s, double binWidth, double maxFrequency, int count,
+                                           size_t firstBin, size_t minimumSeparation ) {
+    std::vector< SpectrumPeak > peaks;
+    if ( s.size() < firstBin + 3 || !( binWidth > 0 ) || count <= 0 )
+        return peaks;
+    size_t last = s.size() - 2;
+    if ( maxFrequency > 0 )
+        last = std::min( last, size_t( maxFrequency / binWidth ) );
+    std::vector< size_t > candidates;
+    for ( size_t i = std::max< size_t >( firstBin, 1 ); i <= last; ++i )
+        if ( s[ i ] > s[ i - 1 ] && s[ i ] > s[ i + 1 ] )
+            candidates.push_back( i );
+    std::sort( candidates.begin(), candidates.end(), [ &s ]( size_t a, size_t b ) { return s[ a ] > s[ b ]; } );
+    std::vector< size_t > taken;
+    for ( size_t bin : candidates ) {
+        if ( int( taken.size() ) >= count )
+            break;
+        bool separate = true;
+        for ( size_t other : taken )
+            if ( ( bin > other ? bin - other : other - bin ) < minimumSeparation )
+                separate = false;
+        if ( !separate )
+            continue;
+        taken.push_back( bin );
+        const double a = s[ bin - 1 ], b = s[ bin ], c = s[ bin + 1 ];
+        const double denominator = a - 2 * b + c;
+        const double delta = std::abs( denominator ) > 1e-12 ? std::clamp( .5 * ( a - c ) / denominator, -.5, .5 ) : 0.0;
+        peaks.push_back( { ( double( bin ) + delta ) * binWidth, b - .25 * ( a - c ) * delta } );
+    }
+    return peaks;
 }
 
 

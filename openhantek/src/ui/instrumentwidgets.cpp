@@ -49,7 +49,7 @@ class ChoiceDelegate final : public QStyledItemDelegate {
         p->setRenderHint( QPainter::Antialiasing );
         const auto r = QRectF( option.rect ).adjusted( 3, 1, -3, -1 );
         p->setPen( Qt::NoPen );
-        p->setBrush( option.state & QStyle::State_Selected ? t.selection : t.panel );
+        p->setBrush( option.state & QStyle::State_Selected ? t.selection : t.raised );
         p->drawRoundedRect( r, 4, 4 );
         p->setPen( t.ink );
         p->setFont( InstrumentUi::monoFont( 11 ) );
@@ -298,7 +298,7 @@ QByteArray iconSvg( const QString &name ) {
         { "pause",
           R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg>)svg" },
         { "play",
-          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 11 7-11 7Z" fill="currentColor" stroke="none"/></svg>)svg" },
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m8 5 11 7-11 7Z" fill="@color" stroke="none"/></svg>)svg" },
         { "single",
           R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16h5V8h8v8h5M20 5v3"/></svg>)svg" },
         { "auto",
@@ -355,37 +355,80 @@ QByteArray iconSvg( const QString &name ) {
           R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M6 16V9m6 7V4m6 12v-5"/><path d="M4 9h4m2-5h4m2 7h4"/></svg>)svg" },
         { "level",
           R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 17h18" stroke-dasharray="2 3"/><path d="M12 9v6m-2-4 2-2 2 2m-4 2 2 2 2-2"/></svg>)svg" },
+        { "folder",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/><path d="M3 10h18"/></svg>)svg" },
+        { "save",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M8 3v5h7V3M7 21v-7h10v7"/></svg>)svg" },
+        { "book",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2Zm0 0v14"/></svg>)svg" },
+        { "minus",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>)svg" },
+        { "glow",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3c2 0 2-7 5-7s2 14 5 14 3-7 5-7h2"/><path d="M2 15h3c2 0 2-7 5-7s2 14 5 14" stroke-opacity=".4"/></svg>)svg" },
+        { "histogram",
+          R"svg(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="@color" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><rect x="5" y="14" width="3" height="6"/><rect x="10.5" y="5" width="3" height="15"/><rect x="16" y="10" width="3" height="10"/></svg>)svg" },
     };
     return shapes.value( name );
 }
 class VectorIconEngine final : public QIconEngine {
   public:
-    explicit VectorIconEngine( QString n ) : name( std::move( n ) ) {}
-    QIconEngine *clone() const override { return new VectorIconEngine( name ); }
+    VectorIconEngine( QString n, int role ) : name( std::move( n ) ), role( role ) {}
+    QIconEngine *clone() const override { return new VectorIconEngine( name, role ); }
     void paint( QPainter *p, const QRect &r, QIcon::Mode mode, QIcon::State ) override {
         auto svg = iconSvg( name );
-        svg.replace( "@color", ( mode == QIcon::Disabled ? instrumentTheme().faint : instrumentTheme().muted ).name().toUtf8() );
+        const auto &t = instrumentTheme();
+        const QColor color = mode == QIcon::Disabled ? t.faint : role == 1 ? t.onPrimary : role == 2 ? t.ink : t.muted;
+        svg.replace( "@color", color.name().toUtf8() );
         QSvgRenderer renderer( svg );
         renderer.render( p, QRectF( r ) );
     }
-    QPixmap pixmap( const QSize &s, QIcon::Mode m, QIcon::State st ) override {
-        QPixmap pm( s );
+    QPixmap pixmap( const QSize &s, QIcon::Mode m, QIcon::State st ) override { return scaledPixmap( s, m, st, 1.0 ); }
+    QPixmap scaledPixmap( const QSize &s, QIcon::Mode m, QIcon::State st, qreal scale ) override {
+        QPixmap pm( s * std::max( scale, 1.0 ) );
         pm.fill( Qt::transparent );
         QPainter p( &pm );
-        paint( &p, QRect( QPoint(), s ), m, st );
+        paint( &p, QRect( QPoint(), pm.size() ), m, st );
+        p.end();
+        pm.setDevicePixelRatio( std::max( scale, 1.0 ) );
         return pm;
     }
 
   private:
     QString name;
+    int role;
 };
 }
 namespace InstrumentUi {
-QIcon vectorIcon( const QString &name ) { return QIcon( new VectorIconEngine( name ) ); }
+QIcon vectorIcon( const QString &name, int role ) { return QIcon( new VectorIconEngine( name, role ) ); }
 void setVectorIcon( QToolButton *b, const QString &name ) {
     b->setProperty( "vectorIcon", name );
-    b->setIcon( vectorIcon( name ) );
-    b->setIconSize( QSize( 15, 15 ) );
+    b->setIcon( vectorIcon( name, b->property( "vectorIconRole" ).toInt() ) );
+    const int size = b->property( "vectorIconSize" ).isValid() ? b->property( "vectorIconSize" ).toInt() : 15;
+    b->setIconSize( QSize( size, size ) );
+}
+QToolButton *iconButton( const QString &icon, const QString &toolTip, int size ) {
+    QToolButton *button = new QToolButton();
+    button->setObjectName( "iconButton" );
+    button->setToolButtonStyle( Qt::ToolButtonIconOnly );
+    button->setToolTip( toolTip );
+    button->setAccessibleName( toolTip );
+    button->setCursor( Qt::ArrowCursor );
+    button->setProperty( "vectorIconSize", size );
+    setVectorIcon( button, icon );
+    return button;
+}
+QToolButton *pillButton( const QString &text, const QString &icon, const QString &toolTip, bool primary ) {
+    QToolButton *button = new QToolButton();
+    button->setObjectName( primary ? "primaryButton" : "ghostButton" );
+    button->setText( text );
+    button->setToolTip( toolTip );
+    button->setToolButtonStyle( icon.isEmpty() ? Qt::ToolButtonTextOnly : Qt::ToolButtonTextBesideIcon );
+    button->setCursor( Qt::ArrowCursor );
+    button->setProperty( "vectorIconRole", primary ? 1 : 0 );
+    button->setProperty( "vectorIconSize", 16 );
+    if ( !icon.isEmpty() )
+        setVectorIcon( button, icon );
+    return button;
 }
 void refreshVectorIcons( QWidget *root ) {
     for ( auto *b : root->findChildren< QToolButton * >() ) {

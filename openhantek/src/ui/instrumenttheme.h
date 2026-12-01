@@ -27,6 +27,14 @@ struct InstrumentTheme {
     QColor green;
     QColor violet;
     QColor alert;
+    QColor card;
+    QColor hover;
+    QColor active;
+    QColor wash;
+    QColor strong;
+    QColor primary;
+    QColor onPrimary;
+    QColor segment;
 
     bool dark = true;
 

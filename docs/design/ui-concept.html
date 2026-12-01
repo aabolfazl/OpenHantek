@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenHantek — UI concept</title>
+<style>
+:root {
+  --radius: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 28px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+[data-theme="dark"] {
+  --bg: #212121;
+  --plot: #1a1a1a;
+  --surface: #2a2a2a;
+  --elevated: #303030;
+  --popover: #333333;
+  --field: rgba(255,255,255,.06);
+  --hover: rgba(255,255,255,.07);
+  --active: rgba(255,255,255,.11);
+  --border: rgba(255,255,255,.08);
+  --border-strong: rgba(255,255,255,.15);
+  --text: #ececec;
+  --text-2: #b4b4b4;
+  --text-3: #8b8b8b;
+  --primary: #f3f3f3;
+  --on-primary: #111111;
+  --grid: rgba(255,255,255,.055);
+  --grid-axis: rgba(255,255,255,.13);
+  --ok: #3ecf8e;
+  --warn: #f5b74e;
+  --ch1: #f4c04e;
+  --ch2: #5ab0ff;
+  --ch3: #c18cff;
+  --shadow-pop: 0 12px 40px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.07);
+  --shadow-dock: 0 10px 34px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.07);
+  --seg-on: #424242;
+  --card: #2a2a2a;
+  --backdrop: rgba(0,0,0,.5);
+}
+[data-theme="light"] {
+  --bg: #ffffff;
+  --plot: #fcfcfc;
+  --surface: #f4f4f4;
+  --elevated: #ffffff;
+  --popover: #ffffff;
+  --field: rgba(0,0,0,.045);
+  --hover: rgba(0,0,0,.05);
+  --active: rgba(0,0,0,.08);
+  --border: rgba(0,0,0,.08);
+  --border-strong: rgba(0,0,0,.14);
+  --text: #0d0d0d;
+  --text-2: #5d5d5d;
+  --text-3: #8f8f8f;
+  --primary: #0d0d0d;
+  --on-primary: #ffffff;
+  --grid: rgba(0,0,0,.055);
+  --grid-axis: rgba(0,0,0,.14);
+  --ok: #10a37f;
+  --warn: #c98a12;
+  --ch1: #c99200;
+  --ch2: #1f7ae0;
+  --ch3: #8b5cf6;
+  --shadow-pop: 0 12px 40px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.06);
+  --shadow-dock: 0 8px 30px rgba(0,0,0,.10), 0 0 0 1px rgba(0,0,0,.07);
+  --seg-on: #ffffff;
+  --card: #f7f7f7;
+  --backdrop: rgba(0,0,0,.25);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 14px/1.4 var(--font);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  min-width: 1000px;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+code { font: 12.5px var(--mono); }
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.sm { width: 16px; height: 16px; }
+svg.i.xs { width: 14px; height: 14px; }
+
+.app { display: flex; height: 100vh; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+
+.topbar { height: 56px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px 0 18px; }
+.lights { display: flex; gap: 8px; margin-right: 14px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.lights i:nth-child(1) { background: #ff5f57; } .lights i:nth-child(2) { background: #febc2e; } .lights i:nth-child(3) { background: #28c840; }
+.picker {
+  display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: var(--radius);
+  font-size: 18px; font-weight: 600; letter-spacing: -.01em;
+}
+.picker:hover, .picker.open { background: var(--hover); }
+.picker .chev { color: var(--text-3); }
+.doc-name { color: var(--text-3); font-size: 14px; margin-left: 2px; }
+.spacer { flex: 1; }
+.status { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-3); margin-right: 6px; }
+.status strong { color: var(--text); font-weight: 500; }
+.status .sep { width: 1px; height: 14px; background: var(--border-strong); }
+.text-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 8px 0 10px; border-radius: var(--radius);
+  color: var(--text-2); font-size: 13.5px;
+}
+.text-btn:hover, .text-btn.open { background: var(--hover); color: var(--text); }
+.text-btn svg { color: var(--text-3); }
+.icon-btn {
+  width: 36px; height: 36px; border-radius: var(--radius); display: grid; place-items: center; color: var(--text-2); position: relative; flex: none;
+}
+.icon-btn:hover, .icon-btn.open { background: var(--hover); color: var(--text); }
+.icon-btn.on { color: var(--text); background: var(--active); }
+.icon-btn[data-tip]:hover::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  background: var(--primary); color: var(--on-primary); font-size: 12px; font-weight: 500; padding: 4px 8px; border-radius: 6px;
+  white-space: nowrap; pointer-events: none; z-index: 50;
+}
+.topbar .icon-btn[data-tip]:last-child:hover::after { left: auto; right: 0; transform: none; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px;
+  border-radius: 999px; font-weight: 500; white-space: nowrap;
+}
+.btn-primary { background: var(--primary); color: var(--on-primary); }
+.btn-primary:hover { opacity: .88; }
+.btn-secondary { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.btn-secondary:hover { background: var(--hover); }
+.btn-ghost { color: var(--text-2); }
+.btn-ghost:hover { background: var(--hover); color: var(--text); }
+.btn-sm { height: 30px; padding: 0 11px; font-size: 13px; }
+
+.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 20px 96px; gap: 12px; }
+.plot-card {
+  flex: 1; min-height: 240px; position: relative; border-radius: var(--radius-lg); background: var(--plot);
+  box-shadow: 0 0 0 1px var(--border); overflow: hidden; display: flex; flex-direction: column;
+}
+.overview { height: 44px; flex: none; position: relative; border-bottom: 1px solid var(--border); user-select: none; }
+.overview canvas, .plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.overview .shade { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--plot) 65%, transparent); pointer-events: none; }
+.overview .window {
+  position: absolute; top: 6px; bottom: 6px; border-radius: 7px; cursor: grab;
+  box-shadow: inset 0 0 0 1.5px var(--text-2);
+}
+.overview .window:active { cursor: grabbing; }
+.overview .grip {
+  position: absolute; top: 50%; width: 12px; height: 24px; margin-top: -12px; border-radius: 5px; cursor: ew-resize;
+  background: var(--elevated); box-shadow: 0 0 0 1px var(--border-strong), 0 1px 3px rgba(0,0,0,.3); display: grid; place-items: center;
+}
+.overview .grip::after { content: ""; width: 2px; height: 10px; border-left: 1px solid var(--text-3); border-right: 1px solid var(--text-3); }
+.overview .grip.l { left: -6px; } .overview .grip.r { right: -6px; }
+.plot { flex: 1; position: relative; }
+.tag {
+  position: absolute; left: 10px; height: 20px; min-width: 20px; padding: 0 6px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+  display: grid; place-items: center; color: #111; transform: translateY(-50%);
+}
+.marker {
+  position: absolute; top: 10px; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+  background: var(--elevated); color: var(--text-2); box-shadow: 0 0 0 1px var(--border-strong); transform: translateX(-50%);
+  display: grid; place-items: center;
+}
+.readout {
+  position: absolute; right: 14px; bottom: 30px; background: var(--elevated); border-radius: 12px; padding: 10px 12px;
+  box-shadow: 0 0 0 1px var(--border-strong); font-size: 12.5px; display: grid; grid-template-columns: auto auto auto; gap: 4px 14px; color: var(--text-2);
+}
+.readout b { color: var(--text); font-weight: 500; }
+.readout .h { color: var(--text-3); }
+.plot.hide-overlays .tag, .plot.hide-overlays .marker, .plot.hide-overlays .readout { display: none; }
+
+.legend { display: flex; align-items: center; gap: 6px; flex: none; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px;
+  color: var(--text-2); font-size: 13px; background: var(--field);
+}
+.chip strong { color: var(--text); font-weight: 500; }
+.swatch { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+.measure { flex: none; border-radius: var(--radius-lg); box-shadow: 0 0 0 1px var(--border); overflow: hidden; }
+.measure-head { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 8px 0 16px; }
+.measure-head h3 { font-size: 14px; margin: 0; font-weight: 600; margin-right: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { font-weight: 500; color: var(--text-3); font-size: 12.5px; text-align: right; padding: 0 16px 8px; }
+td { text-align: right; padding: 0 16px; height: 36px; border-top: 1px solid var(--border); }
+th:first-child, td:first-child { text-align: left; }
+td:first-child { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+
+.seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--field); gap: 2px; }
+.seg button { height: 26px; padding: 0 12px; border-radius: 999px; font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 5px; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--seg-on); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.18), 0 0 0 .5px var(--border); }
+.seg.block { display: flex; } .seg.block button { flex: 1; justify-content: center; }
+
+.dock {
+  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
+  background: var(--elevated); border-radius: var(--radius-xl); padding: 8px; box-shadow: var(--shadow-dock); z-index: 5;
+  white-space: nowrap;
+}
+.dock .divider { width: 1px; height: 24px; background: var(--border-strong); margin: 0 6px; }
+.dock .btn-primary { min-width: 92px; }
+.stepper { display: inline-flex; align-items: center; height: 36px; border-radius: 999px; background: var(--field); }
+.stepper button { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--text-2); margin: 0 2px; }
+.stepper button:hover { background: var(--hover); color: var(--text); }
+.stepper .val { min-width: 104px; text-align: center; font-weight: 500; }
+.stepper .val small { color: var(--text-3); font-weight: 400; margin-left: 3px; }
+.trigger-chip { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 12px; border-radius: 999px; }
+.trigger-chip:hover, .trigger-chip.open { background: var(--hover); }
+.trigger-chip .k, .trigger-chip .chev { color: var(--text-3); }
+
+.inspector {
+  width: 320px; flex: none; border-left: 1px solid var(--border); display: flex; flex-direction: column; background: var(--bg);
+  transition: margin-right .22s ease;
+}
+.app.no-inspector .inspector { margin-right: -321px; }
+.insp-head { height: 56px; display: flex; align-items: center; padding: 0 10px 0 20px; flex: none; }
+.insp-head h2 { font-size: 16px; font-weight: 600; margin: 0 auto 0 0; }
+.insp-body { flex: 1; overflow: auto; padding: 0 16px 24px; }
+.group { margin-top: 18px; }
+.group:first-child { margin-top: 4px; }
+.group-title { font-size: 13px; color: var(--text-3); font-weight: 500; padding: 0 4px 8px; display: flex; align-items: center; }
+.group-title span { margin-left: auto; font-weight: 400; }
+.card { border-radius: 14px; background: var(--card); padding: 12px; margin-bottom: 8px; }
+.card-head { display: flex; align-items: center; gap: 10px; }
+.card-head b { font-weight: 500; }
+.card-head small { color: var(--text-3); margin-left: 2px; }
+.card-head .switch { margin-left: auto; }
+.big { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 8px; }
+.big .num { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+.big .num small { font-size: 13px; color: var(--text-3); font-weight: 400; margin-left: 4px; }
+.mini-step { display: inline-flex; gap: 2px; }
+.mini-step button { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--text-2); background: var(--field); }
+.mini-step button:hover { color: var(--text); background: var(--active); }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill {
+  height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; color: var(--text-2); background: var(--field);
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.pill:hover { color: var(--text); background: var(--active); }
+.pill.on { color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); background: transparent; }
+.row { display: flex; align-items: center; min-height: 44px; padding: 6px 4px; gap: 12px; border-top: 1px solid var(--border); }
+.row:first-of-type { border-top: 0; }
+.row .lbl { flex: 1; }
+.row .lbl small { display: block; color: var(--text-3); font-size: 12px; }
+.select {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 10px; border-radius: 8px; color: var(--text);
+}
+.select:hover { background: var(--hover); }
+.select svg { color: var(--text-3); }
+.field { height: 30px; padding: 0 10px; border-radius: 8px; background: var(--field); display: inline-flex; align-items: center; min-width: 80px; }
+.range { width: 120px; height: 4px; border-radius: 4px; background: var(--active); position: relative; }
+.range i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--primary); }
+.range b { position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 1px 4px rgba(0,0,0,.35), 0 0 0 .5px rgba(0,0,0,.15); }
+.switch { width: 34px; height: 20px; border-radius: 999px; background: var(--active); position: relative; flex: none; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+.switch.on { background: var(--sw, var(--primary)); }
+[data-theme="dark"] .switch.on:not([style])::after { background: #111; }
+.switch.on::after { transform: translateX(14px); }
+
+.menu {
+  position: fixed; z-index: 40; min-width: 220px; background: var(--popover); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop); padding: 6px; display: none; animation: pop .14s ease-out;
+}
+.menu.show { display: block; }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.menu .item {
+  display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border-radius: var(--radius); width: 100%; text-align: left;
+}
+.menu .item:hover { background: var(--hover); }
+.menu .item .kbd { margin-left: auto; color: var(--text-3); font-size: 12.5px; padding-left: 16px; }
+.menu .item .chk { margin-left: auto; visibility: hidden; }
+.menu .item.sel .chk { visibility: visible; }
+.menu .item .two b { display: block; font-weight: 500; }
+.menu .item .two small { display: block; color: var(--text-3); font-size: 12.5px; }
+.menu .item svg { color: var(--text-2); }
+.menu hr { border: 0; height: 1px; background: var(--border); margin: 6px 4px; }
+.menu .label { font-size: 12.5px; color: var(--text-3); padding: 6px 10px 4px; }
+.menu.panel { width: 340px; padding: 16px; }
+.panel h4 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+
+.overlay { position: fixed; inset: 0; background: var(--backdrop); display: none; place-items: center; z-index: 60; }
+.overlay.show { display: grid; animation: fade .15s ease-out; }
+@keyframes fade { from { opacity: 0; } }
+.modal { background: var(--elevated); border-radius: 20px; box-shadow: var(--shadow-pop); overflow: hidden; }
+.settings { width: 760px; height: 540px; display: flex; }
+.settings nav { width: 210px; padding: 14px 8px; border-right: 1px solid var(--border); flex: none; }
+.settings nav .icon-btn { margin: 0 0 10px 2px; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: var(--radius);
+  color: var(--text); width: 100%; text-align: left; white-space: nowrap;
+}
+.nav-item:hover { background: var(--hover); }
+.nav-item.active { background: var(--active); }
+.nav-item svg { color: var(--text-2); }
+.settings section { flex: 1; padding: 18px 24px; overflow: auto; display: none; }
+.settings section.show { display: block; }
+.settings h3 { margin: 4px 0 10px; font-size: 18px; font-weight: 600; }
+.settings .note { color: var(--text-3); font-size: 12.5px; margin: 14px 4px 0; }
+.connect { width: 520px; padding: 24px; }
+.connect h3 { margin: 0; font-size: 20px; font-weight: 600; }
+.connect p { margin: 6px 0 18px; color: var(--text-2); }
+.dev-list { border-radius: 14px; box-shadow: 0 0 0 1px var(--border); overflow: hidden; margin-bottom: 14px; }
+.dev { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); width: 100%; text-align: left; }
+.dev:first-child { border-top: 0; }
+.dev:hover { background: var(--hover); }
+.dev.sel { background: var(--active); }
+.dev b { font-weight: 500; display: block; }
+.dev small { color: var(--text-3); display: block; font-size: 12.5px; }
+.dev .st { margin-left: auto; font-size: 13px; }
+.st.ok { color: var(--ok); } .st.wait { color: var(--warn); }
+.hint { color: var(--text-2); font-size: 13px; padding: 12px 14px; border-radius: 12px; background: var(--field); margin-bottom: 18px; }
+.foot { display: flex; align-items: center; gap: 8px; }
+
+.toast {
+  position: absolute; left: 50%; bottom: 92px; transform: translate(-50%, 8px); opacity: 0; pointer-events: none;
+  background: var(--primary); color: var(--on-primary); padding: 9px 14px; border-radius: 12px; font-size: 13px; font-weight: 500;
+  transition: opacity .18s, transform .18s; z-index: 6; white-space: nowrap;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M15 3v18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h3c2 0 2-7 5-7s2 14 5 14 3-7 5-7h2"/></symbol>
+  <symbol id="i-spectrum" viewBox="0 0 24 24"><path d="M4 20v-5M8 20V9M12 20V4M16 20v-8M20 20v-4"/></symbol>
+  <symbol id="i-xy" viewBox="0 0 24 24"><path d="M4 3v17h17"/><ellipse cx="13" cy="11" rx="4" ry="7.5" transform="rotate(40 13 11)"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-single" viewBox="0 0 24 24"><path d="M3 16h5V8h8v8h5"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-8Z"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M8 3v18M16 3v18" stroke-dasharray="2 3"/><path d="M6 3h4M14 21h4"/></symbol>
+  <symbol id="i-level" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" stroke-dasharray="2 3"/><path d="M3 6v4M21 14v4"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M8 11h6M11 8v6"/></symbol>
+  <symbol id="i-rise" viewBox="0 0 24 24"><path d="M3 18h8V6h10M7 11l4-5 4 5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 18H4v-8h16v8h-3"/><rect x="7" y="14" width="10" height="7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 17 5-5-5-5M12 19h7"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0Z"/><path d="M12 17v5"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <div class="main">
+    <header class="topbar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <button class="picker" id="picker" onclick="openMenu('viewMenu', this)"><span id="viewName">Oscilloscope</span><svg class="i sm chev"><use href="#i-chev"/></svg></button>
+      <span class="doc-name">Default settings</span>
+      <div class="spacer"></div>
+      <span class="status"><strong id="runState">Triggered</strong><span class="sep"></span>2.00 MS/s<span class="sep"></span>10 kS</span>
+      <button class="text-btn" id="deviceBtn" onclick="openMenu('deviceMenu', this, 'down', 'end')">DSO‑6022BL<svg class="i sm"><use href="#i-chev"/></svg></button>
+      <button class="icon-btn" data-tip="Export" onclick="openMenu('exportMenu', this, 'down', 'end')"><svg class="i"><use href="#i-export"/></svg></button>
+      <button class="icon-btn" data-tip="Settings · ⌘," onclick="showSettings('general')"><svg class="i"><use href="#i-sliders"/></svg></button>
+      <button class="icon-btn on" id="inspBtn" data-tip="Setup panel · I" onclick="toggleInspector()"><svg class="i"><use href="#i-panel-right"/></svg></button>
+    </header>
+
+    <div class="stage">
+      <div class="plot-card">
+        <div class="overview" id="overviewWrap"><canvas id="overview"></canvas><div class="shade" id="shadeL"></div><div class="shade" id="shadeR"></div><div class="window" id="ovWin" title="Drag to pan · drag an edge to zoom · double-click for the full record"><span class="grip l" data-edge="a"></span><span class="grip r" data-edge="b"></span></div></div>
+        <div class="plot" id="plotWrap">
+          <canvas id="plot"></canvas>
+          <span class="tag" id="tag1" style="background:var(--ch1)">1</span>
+          <span class="tag" id="tag2" style="background:var(--ch2)">2</span>
+          <span class="tag" id="tag3" style="background:var(--ch3)">M</span>
+          <span class="marker" id="mA">A</span>
+          <span class="marker" id="mB">B</span>
+          <div class="readout" id="readout">
+            <span class="h">Δt</span><b>592.4 µs</b><b>1.688 kHz</b>
+            <span style="color:var(--ch1)">CH1</span><span>A 0.00 V · B 1.12 V</span><b>ΔV 1.12 V</b>
+            <span style="color:var(--ch2)">CH2</span><span>A 860 mV · B −440 mV</span><b>ΔV −1.30 V</b>
+          </div>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span class="chip"><span class="swatch" style="background:var(--ch1)"></span><strong>CH1</strong>1.00 V/div</span>
+        <span class="chip"><span class="swatch" style="background:var(--ch2)"></span><strong>CH2</strong>500 mV/div</span>
+        <span class="chip"><span class="swatch" style="background:var(--ch3)"></span><strong>MATH</strong>CH1 + CH2 · 2.00 V/div</span>
+        <div class="spacer"></div>
+        <button class="icon-btn on" id="curBtn" data-tip="Time cursors · C" onclick="toggleCursors()"><svg class="i"><use href="#i-cursor"/></svg></button>
+        <button class="icon-btn" data-tip="Level cursors · V"><svg class="i"><use href="#i-level"/></svg></button>
+        <button class="icon-btn" data-tip="Zoom between cursors · Z"><svg class="i"><use href="#i-zoom"/></svg></button>
+      </div>
+
+      <div class="measure">
+        <div class="measure-head">
+          <h3>Measurements</h3>
+          <div class="seg"><button class="on">Screen</button><button>A–B</button></div>
+          <button class="btn btn-ghost btn-sm">Statistics</button>
+          <button class="btn btn-ghost btn-sm"><svg class="i xs"><use href="#i-plus"/></svg>Add</button>
+        </div>
+        <table>
+          <tr><th>Channel</th><th>Frequency</th><th>Peak‑peak</th><th>RMS</th><th>Mean</th><th>Period</th><th>Duty</th></tr>
+          <tr><td><span class="swatch" style="background:var(--ch1)"></span>CH1</td><td>1.000 kHz</td><td>4.000 V</td><td>1.415 V</td><td>0 V</td><td>1.000 ms</td><td>50.25 %</td></tr>
+          <tr><td><span class="swatch" style="background:var(--ch2)"></span>CH2</td><td>1.000 kHz</td><td>2.000 V</td><td>707.4 mV</td><td>172.0 µV</td><td>1.000 ms</td><td>50.28 %</td></tr>
+          <tr><td><span class="swatch" style="background:var(--ch3)"></span>MATH</td><td>1.000 kHz</td><td>5.320 V</td><td>1.871 V</td><td>172.0 µV</td><td>1.000 ms</td><td>50.00 %</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="dock">
+      <button class="btn btn-primary" id="runBtn" onclick="toggleRun()"><svg class="i sm" id="runIcon"><use href="#i-pause"/></svg><span id="runLabel">Stop</span></button>
+      <button class="btn btn-ghost" onclick="single()"><svg class="i sm"><use href="#i-single"/></svg>Single</button>
+      <button class="btn btn-ghost" onclick="autoSet()"><svg class="i sm"><use href="#i-auto"/></svg>Auto</button>
+      <span class="divider"></span>
+      <div class="stepper">
+        <button onclick="stepTime(-1)" title="Faster · −"><svg class="i sm"><use href="#i-minus"/></svg></button>
+        <span class="val" id="tb">500 µs<small>/div</small></span>
+        <button onclick="stepTime(1)" title="Slower · +"><svg class="i sm"><use href="#i-plus"/></svg></button>
+      </div>
+      <span class="divider"></span>
+      <button class="trigger-chip" id="trigChip" onclick="openMenu('triggerMenu', this, 'up', 'end')">
+        <span class="k">Trigger</span><span style="color:var(--ch1);font-weight:500">CH1</span><svg class="i sm"><use href="#i-rise"/></svg><span>0.00 V</span><span class="k">·</span><span id="trigMode">Auto</span><svg class="i sm chev"><use href="#i-chev"/></svg>
+      </button>
+    </div>
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <aside class="inspector">
+    <div class="insp-head"><h2>Setup</h2><button class="icon-btn" data-tip="Close · I" onclick="toggleInspector()"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="insp-body">
+      <div class="group">
+        <div class="group-title">Channels<span>2 + math</span></div>
+        <div class="card">
+          <div class="card-head"><span class="swatch" style="background:var(--ch1)"></span><b>Channel 1</b><button class="switch on" style="--sw:var(--ch1)" onclick="this.classList.toggle('on')"></button></div>
+          <div class="big"><span class="num">1.00 V<small>/div</small></span><span class="mini-step"><button><svg class="i xs"><use href="#i-minus"/></svg></button><button><svg class="i xs"><use href="#i-plus"/></svg></button></span></div>
+          <div class="pills"><button class="pill">Probe 1×<svg class="i xs"><use href="#i-chev"/></svg></button><button class="pill on">DC</button><button class="pill">AC</button><button class="pill">Invert</button></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><span class="swatch" style="background:var(--ch2)"></span><b>Channel 2</b><button class="switch on" style="--sw:var(--ch2)" onclick="this.classList.toggle('on')"></button></div>
+          <div class="big"><span class="num">500 mV<small>/div</small></span><span class="mini-step"><button><svg class="i xs"><use href="#i-minus"/></svg></button><button><svg class="i xs"><use href="#i-plus"/></svg></button></span></div>
+          <div class="pills"><button class="pill">Probe 1×<svg class="i xs"><use href="#i-chev"/></svg></button><button class="pill on">DC</button><button class="pill">AC</button><button class="pill">Invert</button></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><span class="swatch" style="background:var(--ch3)"></span><b>Math</b><small>derived</small><button class="switch on" style="--sw:var(--ch3)" onclick="this.classList.toggle('on')"></button></div>
+          <div class="big"><span class="num">2.00 V<small>/div</small></span><span class="mini-step"><button><svg class="i xs"><use href="#i-minus"/></svg></button><button><svg class="i xs"><use href="#i-plus"/></svg></button></span></div>
+          <div class="pills"><button class="pill">CH1 + CH2<svg class="i xs"><use href="#i-chev"/></svg></button></div>
+        </div>
+      </div>
+      <div class="group">
+        <div class="group-title">Acquisition</div>
+        <div class="row"><span class="lbl">Sample rate</span><button class="select">2.00 MS/s<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+        <div class="row"><span class="lbl">Record length</span><button class="select">10 kS<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+        <div class="row"><span class="lbl">Demo signal</span><button class="select">Sine · 1 kHz<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+      </div>
+      <div class="group">
+        <div class="group-title">Display</div>
+        <div class="row"><span class="lbl">Trace</span><button class="select">Linear<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+        <div class="row"><span class="lbl">Intensity</span><span class="range"><i style="width:85%"></i><b style="left:85%"></b></span></div>
+        <div class="row"><span class="lbl">Grid</span><span class="range"><i style="width:52%"></i><b style="left:52%"></b></span></div>
+        <div class="row"><span class="lbl">Phosphor persistence</span><button class="switch" onclick="this.classList.toggle('on')"></button></div>
+        <div class="row"><span class="lbl">Histogram</span><button class="switch" onclick="this.classList.toggle('on')"></button></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="menu" id="viewMenu" style="width:300px">
+  <button class="item sel" data-view="0" onclick="setView(0)"><svg class="i"><use href="#i-wave"/></svg><span class="two"><b>Oscilloscope</b><small>Voltage over time</small></span><svg class="i sm chk"><use href="#i-check"/></svg></button>
+  <button class="item" data-view="1" onclick="setView(1)"><svg class="i"><use href="#i-spectrum"/></svg><span class="two"><b>Spectrum</b><small>Frequency content of each channel</small></span><svg class="i sm chk"><use href="#i-check"/></svg></button>
+  <button class="item" data-view="2" onclick="setView(2)"><svg class="i"><use href="#i-xy"/></svg><span class="two"><b>XY</b><small>CH1 against CH2</small></span><svg class="i sm chk"><use href="#i-check"/></svg></button>
+</div>
+
+<div class="menu" id="exportMenu" style="width:280px">
+  <button class="item" onclick="toast('Plot saved as image')"><svg class="i"><use href="#i-image"/></svg>Plot as image…<span class="kbd">⌘E</span></button>
+  <button class="item" onclick="toast('Plot saved as SVG')"><svg class="i"><use href="#i-file"/></svg>Plot as SVG…</button>
+  <button class="item" onclick="toast('Window saved as image')"><svg class="i"><use href="#i-window"/></svg>Window as image…</button>
+  <hr>
+  <button class="item" onclick="toast('Capture saved as CSV')"><svg class="i"><use href="#i-table"/></svg>Capture as CSV…</button>
+  <button class="item" onclick="toast('Capture saved as JSON')"><svg class="i"><use href="#i-code"/></svg>Capture as JSON…</button>
+  <hr>
+  <button class="item" onclick="toast('Saved to Pictures › OpenHantek')"><svg class="i"><use href="#i-camera"/></svg>Quick save<span class="kbd">⇧⌘E</span></button>
+  <button class="item" onclick="toast('Print plot…')"><svg class="i"><use href="#i-print"/></svg>Print…<span class="kbd">⌘P</span></button>
+</div>
+
+<div class="menu" id="deviceMenu" style="width:250px">
+  <div class="label">DSO‑6022BL · serial 0341C616855B · FW 0210</div>
+  <button class="item"><svg class="i"><use href="#i-target"/></svg>Calibrate offset…</button>
+  <button class="item"><svg class="i"><use href="#i-terminal"/></svg>Manual command</button>
+  <hr>
+  <button class="item" onclick="showOverlay('connectOverlay')"><svg class="i"><use href="#i-swap"/></svg>Switch device…</button>
+</div>
+
+<div class="menu panel" id="triggerMenu">
+  <h4>Trigger</h4>
+  <div class="seg block" style="margin-bottom:12px">
+    <button class="on" onclick="setTrig(this,'Auto')">Auto</button><button onclick="setTrig(this,'Normal')">Normal</button><button onclick="setTrig(this,'Single')">Single</button>
+  </div>
+  <div class="row" style="padding:0"><span class="lbl">Source</span><button class="select"><span class="swatch" style="background:var(--ch1)"></span>Channel 1<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+  <div class="row" style="padding:0"><span class="lbl">Edge</span><div class="seg"><button class="on"><svg class="i xs"><use href="#i-rise"/></svg>Rising</button><button>Falling</button></div></div>
+  <div class="row" style="padding:0"><span class="lbl">Noise filter</span><div class="seg"><button class="on">Off</button><button>Low</button><button>High</button></div></div>
+  <div class="row" style="padding:0"><span class="lbl">Level<small>Or drag T on the plot edge</small></span><span class="range"><i style="width:50%"></i><b style="left:50%"></b></span></div>
+</div>
+
+<div class="overlay" id="settingsOverlay" onclick="if(event.target===this)hideOverlays()">
+  <div class="modal settings">
+    <nav>
+      <button class="icon-btn" onclick="hideOverlays()"><svg class="i"><use href="#i-x"/></svg></button>
+      <button class="nav-item" data-section="general" onclick="showSettings('general')"><svg class="i"><use href="#i-monitor"/></svg>General</button>
+      <button class="nav-item" data-section="display" onclick="showSettings('display')"><svg class="i"><use href="#i-wave"/></svg>Display</button>
+      <button class="nav-item" data-section="acquisition" onclick="showSettings('acquisition')"><svg class="i"><use href="#i-gauge"/></svg>Acquisition</button>
+      <button class="nav-item" data-section="spectrum" onclick="showSettings('spectrum')"><svg class="i"><use href="#i-spectrum"/></svg>Spectrum</button>
+      <button class="nav-item" data-section="export" onclick="showSettings('export')"><svg class="i"><use href="#i-export"/></svg>Export</button>
+      <button class="nav-item" data-section="mcp" onclick="showSettings('mcp')"><svg class="i"><use href="#i-plug"/></svg>MCP server</button>
+    </nav>
+    <section data-section="general">
+      <h3>General</h3>
+      <div class="row"><span class="lbl">Appearance</span><div class="seg" id="themeSeg"><button onclick="setTheme('system')">System</button><button onclick="setTheme('light')">Light</button><button class="on" onclick="setTheme('dark')">Dark</button></div></div>
+      <div class="row"><span class="lbl">Reduce motion<small>Panels appear without animating</small></span><button class="switch" onclick="this.classList.toggle('on')"></button></div>
+      <div class="row"><span class="lbl">Save settings on quit</span><button class="switch on" onclick="this.classList.toggle('on')"></button></div>
+      <div class="row"><span class="lbl">Connect automatically<small>When exactly one oscilloscope is plugged in</small></span><button class="switch on" onclick="this.classList.toggle('on')"></button></div>
+      <div class="row"><span class="lbl">Language</span><button class="select">English<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+      <div class="row"><span class="lbl">Reset all settings<small>Channels, trigger, display and export</small></span><button class="btn btn-secondary btn-sm">Reset…</button></div>
+    </section>
+    <section data-section="display">
+      <h3>Display</h3>
+      <div class="row"><span class="lbl">Interpolation</span><div class="seg"><button>Off</button><button class="on">Linear</button><button>Sinc</button></div></div>
+      <div class="row"><span class="lbl">Trace width</span><div class="seg"><button class="on">Thin</button><button>Medium</button><button>Thick</button></div></div>
+      <div class="row"><span class="lbl">Grid</span><div class="seg"><button class="on">Lines</button><button>Dots</button><button>Off</button></div></div>
+      <div class="row"><span class="lbl">Show overview strip</span><button class="switch on" onclick="this.classList.toggle('on')"></button></div>
+    </section>
+    <section data-section="acquisition">
+      <h3>Acquisition</h3>
+      <div class="row"><span class="lbl">Record length</span><button class="select">10 kS<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+      <div class="row"><span class="lbl">Calibration output<small>Square wave on the probe compensation pin</small></span><button class="select">1 kHz<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+      <div class="row"><span class="lbl">Roll mode below<small>Timebases at or above this scroll continuously</small></span><button class="select">200 ms/div<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+    </section>
+    <section data-section="spectrum">
+      <h3>Spectrum</h3>
+      <div class="row"><span class="lbl">Window</span><button class="select">Hann<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+      <div class="row"><span class="lbl">Reference level</span><span class="field">0 dBV</span></div>
+      <div class="row"><span class="lbl">Range</span><span class="field">100 dB</span></div>
+      <div class="row"><span class="lbl">Marked peaks</span><span class="field">3</span></div>
+    </section>
+    <section data-section="export">
+      <h3>Export</h3>
+      <div class="row"><span class="lbl">Image scale</span><div class="seg"><button>1×</button><button class="on">2×</button><button>3×</button></div></div>
+      <div class="row"><span class="lbl">Image colours</span><div class="seg"><button class="on">Screen</button><button>Printer</button></div></div>
+      <div class="row"><span class="lbl">CSV separator</span><button class="select">Comma<svg class="i sm"><use href="#i-chev"/></svg></button></div>
+      <div class="row"><span class="lbl">Quick save folder<small>~/Pictures/OpenHantek</small></span><button class="btn btn-secondary btn-sm">Change…</button></div>
+    </section>
+    <section data-section="mcp">
+      <h3>MCP server</h3>
+      <div class="row"><span class="lbl">Enable<small>Claude Code and other MCP clients can read measurements and control the oscilloscope</small></span><button class="switch on" id="mcpSwitch" onclick="toggleMcp()"></button></div>
+      <div class="row"><span class="lbl">Status</span><span id="mcpStatus" style="color:var(--text-2)">Listening</span></div>
+      <div class="row"><span class="lbl">Port</span><span class="field"><code>47321</code></span></div>
+      <div class="row"><span class="lbl">Address</span><code id="mcpAddr">http://127.0.0.1:47321/mcp</code><button class="icon-btn" title="Copy address" onclick="toast('Address copied')"><svg class="i sm"><use href="#i-copy"/></svg></button></div>
+      <div class="row"><span class="lbl">Claude Code<small>Adds this oscilloscope to Claude Code; run it in a terminal</small></span><button class="btn btn-secondary btn-sm" onclick="toast('Command copied')"><svg class="i xs"><use href="#i-copy"/></svg>Copy command</button></div>
+      <p class="note">Listens on 127.0.0.1 only. Every request must carry this app's access token, which the copied command includes.</p>
+    </section>
+  </div>
+</div>
+
+<div class="overlay" id="connectOverlay" onclick="if(event.target===this)hideOverlays()">
+  <div class="modal connect">
+    <h3>Connect an oscilloscope</h3>
+    <p>Plug in a supported USB oscilloscope; OpenHantek detects it and loads its firmware.</p>
+    <div class="dev-list">
+      <button class="dev sel"><span><b>DSO‑6022BL</b><small>Serial 0341C616855B</small></span><span class="st ok">Ready</span></button>
+      <button class="dev"><span><b>DSO‑6022BE</b><small>Bus 2 · port 3</small></span><span class="st wait">Loading firmware…</span></button>
+    </div>
+    <div class="hint">A DSO‑6022BL starts in oscilloscope mode only if its H/P button is pressed in before it is plugged in.</div>
+    <div class="foot">
+      <button class="btn btn-ghost">User manual</button>
+      <div class="spacer"></div>
+      <button class="btn btn-secondary" onclick="hideOverlays()">Demo mode</button>
+      <button class="btn btn-primary" onclick="hideOverlays()">Connect</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const app = document.getElementById('app');
+const state = { running: true, view: 0, cursors: true, mcp: true, tb: 5 };
+const steps = ['10 µs', '20 µs', '50 µs', '100 µs', '200 µs', '500 µs', '1 ms', '2 ms', '5 ms', '10 ms'];
+const tbSeconds = [1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 1e-2];
+let openId = null;
+
+function css(name) { return getComputedStyle(app).getPropertyValue(name).trim(); }
+
+function openMenu(id, anchor, dir = 'down', align = 'start') {
+  const same = openId === id;
+  closeMenus();
+  if (same) return;
+  const m = document.getElementById(id);
+  m.classList.add('show');
+  anchor.classList.add('open');
+  m._anchor = anchor;
+  const r = anchor.getBoundingClientRect();
+  const w = m.offsetWidth, h = m.offsetHeight;
+  let left = align === 'end' ? r.right - w : r.left;
+  left = Math.max(8, Math.min(left, innerWidth - w - 8));
+  m.style.left = left + 'px';
+  m.style.top = Math.max(8, dir === 'up' ? r.top - h - 8 : r.bottom + 6) + 'px';
+  openId = id;
+}
+function closeMenus() {
+  document.querySelectorAll('.menu.show').forEach(m => { m.classList.remove('show'); m._anchor && m._anchor.classList.remove('open'); });
+  openId = null;
+}
+document.addEventListener('mousedown', e => {
+  if (!openId) return;
+  const m = document.getElementById(openId);
+  if (!m.contains(e.target) && !m._anchor.contains(e.target)) closeMenus();
+});
+function showOverlay(id) { closeMenus(); document.getElementById(id).classList.add('show'); }
+function hideOverlays() { document.querySelectorAll('.overlay.show').forEach(o => o.classList.remove('show')); }
+function showSettings(section) {
+  showOverlay('settingsOverlay');
+  document.querySelectorAll('.settings nav .nav-item').forEach(n => n.classList.toggle('active', n.dataset.section === section));
+  document.querySelectorAll('.settings section').forEach(s => s.classList.toggle('show', s.dataset.section === section));
+}
+
+let toastTimer;
+function toast(text) {
+  closeMenus();
+  const t = document.getElementById('toast');
+  t.textContent = text; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
+}
+function toggleInspector() {
+  app.classList.toggle('no-inspector');
+  document.getElementById('inspBtn').classList.toggle('on', !app.classList.contains('no-inspector'));
+  setTimeout(draw, 240);
+}
+function setTheme(mode) {
+  const resolved = mode === 'system' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : mode;
+  document.documentElement.dataset.theme = resolved;
+  document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.textContent.toLowerCase() === mode));
+  draw();
+}
+function setRunUi() {
+  document.querySelector('#runIcon use').setAttribute('href', state.running ? '#i-pause' : '#i-play');
+  document.getElementById('runLabel').textContent = state.running ? 'Stop' : 'Run';
+  document.getElementById('runState').textContent = state.running ? 'Triggered' : 'Stopped';
+}
+function toggleRun() { state.running = !state.running; setRunUi(); }
+function single() {
+  state.running = true; setRunUi(); document.getElementById('runState').textContent = 'Armed';
+  setTimeout(() => { state.running = false; setRunUi(); toast('Single capture taken'); }, 700);
+}
+function autoSet() { state.tb = 5; updateTb(); toast('Auto setup · CH1 1 V/div · 500 µs/div · trigger 50 %'); }
+function stepTime(d) { state.tb = Math.max(0, Math.min(steps.length - 1, state.tb + d)); updateTb(); }
+function updateTb() { document.getElementById('tb').innerHTML = steps[state.tb] + '<small>/div</small>'; draw(); }
+function toggleCursors() { state.cursors = !state.cursors; document.getElementById('curBtn').classList.toggle('on', state.cursors); draw(); }
+function setTrig(btn, mode) {
+  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+  document.getElementById('trigMode').textContent = mode;
+}
+function toggleMcp() {
+  state.mcp = !state.mcp;
+  document.getElementById('mcpSwitch').classList.toggle('on', state.mcp);
+  document.getElementById('mcpStatus').textContent = state.mcp ? 'Listening' : 'Off';
+}
+function setView(v) {
+  state.view = v;
+  document.getElementById('viewName').textContent = ['Oscilloscope', 'Spectrum', 'XY'][v];
+  document.querySelectorAll('#viewMenu .item').forEach(i => i.classList.toggle('sel', +i.dataset.view === v));
+  document.getElementById('overviewWrap').style.display = v === 0 ? '' : 'none';
+  document.getElementById('plotWrap').classList.toggle('hide-overlays', v !== 0);
+  closeMenus(); setTimeout(draw, 0);
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeMenus(); hideOverlays(); }
+  if (e.code === 'Space') { e.preventDefault(); toggleRun(); }
+  if ((e.metaKey || e.ctrlKey) && ['1', '2', '3'].includes(e.key)) { e.preventDefault(); setView(+e.key - 1); }
+  if ((e.metaKey || e.ctrlKey) && e.key === ',') { e.preventDefault(); showSettings('general'); }
+  if (!e.metaKey && !e.ctrlKey && e.key === 'i') toggleInspector();
+  if (!e.metaKey && !e.ctrlKey && e.key === 'c') toggleCursors();
+  if (!e.metaKey && !e.ctrlKey && (e.key === '-' || e.key === '+' || e.key === '=')) stepTime(e.key === '-' ? -1 : 1);
+});
+
+const plot = document.getElementById('plot'), ov = document.getElementById('overview');
+function fit(c) {
+  const r = c.getBoundingClientRect(), d = devicePixelRatio || 1;
+  c.width = Math.max(1, r.width * d); c.height = Math.max(1, r.height * d);
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); return [g, r.width, r.height];
+}
+let phase = 0, noiseSeed = 1;
+function rnd() { noiseSeed = (noiseSeed * 16807) % 2147483647; return noiseSeed / 2147483647 - .5; }
+function grid(g, w, h, nx, ny) {
+  g.lineWidth = 1;
+  for (let i = 0; i <= nx; i++) {
+    const x = Math.round(i * w / nx) + .5;
+    g.strokeStyle = i === nx / 2 ? css('--grid-axis') : css('--grid'); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+  }
+  for (let j = 0; j <= ny; j++) {
+    const y = Math.round(j * h / ny) + .5;
+    g.strokeStyle = j === ny / 2 ? css('--grid-axis') : css('--grid'); g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+  }
+}
+function trace(g, w, h, color, fn, offsetDiv, vPerDiv, noise) {
+  g.strokeStyle = color; g.lineWidth = 1.6; g.lineJoin = 'round'; g.beginPath();
+  const n = Math.min(1000, w);
+  for (let i = 0; i <= n; i++) {
+    const xd = i / n * 10 - 5;
+    const v = fn(xd) + (noise ? rnd() * noise : 0);
+    const y = h / 2 - (v / vPerDiv + offsetDiv) * h / 8;
+    i ? g.lineTo(i / n * w, y) : g.moveTo(0, y);
+  }
+  g.stroke();
+}
+function scopeSignals(xd) {
+  const t = xd * tbSeconds[state.tb] + phase;
+  const a = 2 * Math.sin(2 * Math.PI * 1000 * t);
+  const b = Math.sin(2 * Math.PI * 1000 * t - 1.05);
+  return [a, b, a + b];
+}
+function fmtTime(s) {
+  const a = Math.abs(s);
+  if (a === 0) return '0';
+  if (a >= 1e-3) return +(s * 1e3).toFixed(2) + ' ms';
+  return +(s * 1e6).toFixed(1) + ' µs';
+}
+function draw() {
+  const [g, w, h] = fit(plot);
+  g.clearRect(0, 0, w, h);
+  const c1 = css('--ch1'), c2 = css('--ch2'), c3 = css('--ch3');
+  const noise = state.running ? .035 : 0;
+  noiseSeed = state.running ? (Date.now() % 100000) + 1 : 7;
+  const font = '11px ' + getComputedStyle(document.body).fontFamily;
+  if (state.view === 0) {
+    grid(g, w, h, 10, 8);
+    trace(g, w, h, c3, x => scopeSignals(x)[2], 0, 2, noise);
+    trace(g, w, h, c1, x => scopeSignals(x)[0], 1.7, 1, noise);
+    trace(g, w, h, c2, x => scopeSignals(x)[1], -1.7, .5, noise);
+    const ax = w * .44, bx = w * .56;
+    if (state.cursors) {
+      g.setLineDash([4, 4]); g.strokeStyle = css('--text-3'); g.lineWidth = 1;
+      [ax, bx].forEach(x => { g.beginPath(); g.moveTo(Math.round(x) + .5, 30); g.lineTo(Math.round(x) + .5, h); g.stroke(); });
+      g.setLineDash([]);
+    }
+    const mA = document.getElementById('mA'), mB = document.getElementById('mB');
+    mA.style.left = ax + 'px'; mB.style.left = bx + 'px';
+    mA.style.display = mB.style.display = state.cursors ? '' : 'none';
+    document.getElementById('readout').style.display = state.cursors ? '' : 'none';
+    document.getElementById('tag1').style.top = (h / 2 - 1.7 * h / 8) + 'px';
+    document.getElementById('tag2').style.top = (h / 2 + 1.7 * h / 8) + 'px';
+    document.getElementById('tag3').style.top = (h / 2) + 'px';
+    g.fillStyle = css('--text-3'); g.font = font; g.textAlign = 'center';
+    for (let i = 1; i < 10; i++) g.fillText(fmtTime((i - 5) * tbSeconds[state.tb]), i * w / 10, h - 8);
+  } else if (state.view === 1) {
+    grid(g, w, h, 10, 8);
+    const floor = (x, s) => -88 + Math.sin(x * 37 + s) * 3 + (state.running ? rnd() * 5 : 0);
+    [[c1, 0, 6], [c2, 1, -12]].forEach(([col, s, peak]) => {
+      g.strokeStyle = col; g.lineWidth = 1.4; g.beginPath();
+      for (let i = 0; i <= w; i += 2) {
+        const f = i / w * 10;
+        let db = floor(f, s);
+        [[1, peak], [3, peak - 46], [5, peak - 58], [7, peak - 64]].forEach(([fc, p]) => { db = Math.max(db, p - Math.pow((f - fc) * 26, 2)); });
+        const y = (-db) / 100 * h;
+        i ? g.lineTo(i, y) : g.moveTo(i, y);
+      }
+      g.stroke();
+    });
+    g.fillStyle = css('--text-3'); g.font = font; g.textAlign = 'center';
+    for (let i = 1; i < 10; i++) g.fillText(i + ' kHz', i * w / 10, h - 8);
+    g.fillStyle = css('--text-2'); g.textAlign = 'left'; g.fillText('CH1 peak  1.000 kHz  ·  +6.0 dBV', 14, 22);
+  } else {
+    const s = Math.min(w, h) - 40, x0 = (w - s) / 2, y0 = (h - s) / 2;
+    g.save(); g.translate(x0, y0); grid(g, s, s, 8, 8); g.restore();
+    g.strokeStyle = c1; g.lineWidth = 1.6; g.beginPath();
+    for (let i = 0; i <= 400; i++) {
+      const t = i / 400 * 2 * Math.PI;
+      const px = x0 + s / 2 + 2 * Math.sin(t) * s / 8 + (state.running ? rnd() * .6 : 0);
+      const py = y0 + s / 2 - Math.sin(t - 1.05) / .5 * s / 8 + (state.running ? rnd() * .6 : 0);
+      i ? g.lineTo(px, py) : g.moveTo(px, py);
+    }
+    g.stroke();
+    g.fillStyle = css('--text-3'); g.font = font;
+    g.fillText('X  CH1 · 1.00 V/div', x0, y0 + s + 16); g.textAlign = 'right'; g.fillText('Y  CH2 · 500 mV/div', x0 + s, y0 - 6); g.textAlign = 'left';
+  }
+  const [o, ow, oh] = fit(ov);
+  o.clearRect(0, 0, ow, oh);
+  [[c1, 0], [c2, 1]].forEach(([col, k]) => {
+    o.strokeStyle = col; o.globalAlpha = .7; o.lineWidth = 1.2; o.beginPath();
+    for (let i = 0; i <= ow; i += 2) {
+      const t = i / ow * 18 * 2 * Math.PI;
+      const v = k ? Math.sin(t - 1.05) : Math.sin(t);
+      const y = oh / 2 - v * (oh / 2 - 5) * (k ? .7 : 1);
+      i ? o.lineTo(i, y) : o.moveTo(i, y);
+    }
+    o.stroke();
+  });
+  o.globalAlpha = 1;
+}
+const win = { a: .41, b: .59 };
+function layoutWindow() {
+  const w = document.getElementById('overviewWrap').clientWidth;
+  const ov = document.getElementById('ovWin');
+  ov.style.left = win.a * w + 'px'; ov.style.width = (win.b - win.a) * w + 'px';
+  document.getElementById('shadeL').style.cssText = `left:0;width:${win.a * w}px`;
+  document.getElementById('shadeR').style.cssText = `left:${win.b * w}px;right:0`;
+}
+(() => {
+  const wrap = document.getElementById('overviewWrap'), ovWin = document.getElementById('ovWin');
+  let drag = null;
+  ovWin.addEventListener('pointerdown', e => {
+    drag = { edge: e.target.dataset.edge || 'move', x: e.clientX, a: win.a, b: win.b };
+    ovWin.setPointerCapture(e.pointerId);
+  });
+  ovWin.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const d = (e.clientX - drag.x) / wrap.clientWidth, min = .02;
+    if (drag.edge === 'a') win.a = Math.min(Math.max(0, drag.a + d), win.b - min);
+    else if (drag.edge === 'b') win.b = Math.max(Math.min(1, drag.b + d), win.a + min);
+    else { const span = drag.b - drag.a; win.a = Math.min(Math.max(0, drag.a + d), 1 - span); win.b = win.a + span; }
+    layoutWindow();
+  });
+  ovWin.addEventListener('pointerup', () => { drag = null; });
+  ovWin.addEventListener('dblclick', () => { win.a = 0; win.b = 1; layoutWindow(); });
+})();
+addEventListener('resize', () => { draw(); layoutWindow(); });
+function loop() { if (state.running) { phase += .0000003; draw(); } setTimeout(() => requestAnimationFrame(loop), 90); }
+
+const flags = location.hash.slice(1).split(',');
+if (flags.includes('light')) setTheme('light');
+if (flags.includes('spectrum')) setView(1);
+if (flags.includes('xy')) setView(2);
+draw(); layoutWindow(); loop();
+setTimeout(() => {
+  if (flags.includes('export')) openMenu('exportMenu', document.querySelector('[data-tip="Export"]'), 'down', 'end');
+  if (flags.includes('device')) openMenu('deviceMenu', document.getElementById('deviceBtn'), 'down', 'end');
+  if (flags.includes('view')) openMenu('viewMenu', document.getElementById('picker'));
+  if (flags.includes('trigger')) openMenu('triggerMenu', document.getElementById('trigChip'), 'up', 'end');
+  if (flags.includes('mcp')) showSettings('mcp');
+  if (flags.includes('settings')) showSettings('general');
+  if (flags.includes('connect')) showOverlay('connectOverlay');
+}, 50);
+</script>
+</body>
+</html>

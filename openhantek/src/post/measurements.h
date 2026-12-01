@@ -72,4 +72,12 @@ double sampleIndexAt( int triggeredPosition, double triggerPosition, double time
 
 double valueAt( const std::vector< double > &samples, double index );
 
+struct SpectrumPeak {
+    double frequency = 0;
+    double level = 0;
+};
+
+std::vector< SpectrumPeak > spectrumPeaks( const std::vector< double > &spectrum, double binWidth, double maxFrequency,
+                                           int count, size_t firstBin = 3, size_t minimumSeparation = 4 );
+
 }

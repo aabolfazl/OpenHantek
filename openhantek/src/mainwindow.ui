@@ -2,9 +2,6 @@
 <ui version="4.0">
  <class>MainWindow</class>
  <widget class="QMainWindow" name="MainWindow">
-  <property name="enabled">
-   <bool>true</bool>
-  </property>
   <property name="geometry">
    <rect>
     <x>0</x>
@@ -14,7 +11,7 @@
    </rect>
   </property>
   <property name="windowTitle">
-   <string>MainWindow</string>
+   <string>OpenHantek</string>
   </property>
   <widget class="QWidget" name="centralwidget"/>
   <widget class="QMenuBar" name="menubar">
@@ -34,45 +31,61 @@
     <addaction name="actionSave"/>
     <addaction name="actionSave_as"/>
     <addaction name="separator"/>
+    <addaction name="actionSettings"/>
+    <addaction name="separator"/>
     <addaction name="actionExit"/>
+   </widget>
+   <widget class="QMenu" name="menuExport">
+    <property name="title">
+     <string>&amp;Export</string>
+    </property>
    </widget>
    <widget class="QMenu" name="menuView">
     <property name="title">
      <string>&amp;View</string>
     </property>
-    <addaction name="actionSampling"/>
-    <addaction name="actionRefresh"/>
+    <addaction name="actionViewScope"/>
+    <addaction name="actionViewSpectrum"/>
+    <addaction name="actionViewXY"/>
     <addaction name="separator"/>
+    <addaction name="actionTimeCursors"/>
+    <addaction name="actionLevelCursors"/>
+    <addaction name="actionZoom"/>
+    <addaction name="separator"/>
+    <addaction name="actionGrid"/>
     <addaction name="actionPhosphor"/>
     <addaction name="actionHistogram"/>
-    <addaction name="actionZoom"/>
-    <addaction name="actionMeasure"/>
+    <addaction name="separator"/>
+    <addaction name="actionInspector"/>
+    <addaction name="actionDarkMode"/>
    </widget>
    <widget class="QMenu" name="menuOscilloscope">
     <property name="title">
      <string>&amp;Oscilloscope</string>
     </property>
-    <addaction name="actionSettings"/>
+    <addaction name="actionSampling"/>
+    <addaction name="actionSingle"/>
+    <addaction name="actionAutoSetup"/>
+    <addaction name="actionRefresh"/>
+    <addaction name="separator"/>
+    <addaction name="actionTimebaseShorter"/>
+    <addaction name="actionTimebaseLonger"/>
     <addaction name="separator"/>
     <addaction name="actionCalibrateOffset"/>
-    <addaction name="separator"/>
     <addaction name="actionManualCommand"/>
    </widget>
    <widget class="QMenu" name="menuHelp">
     <property name="title">
      <string>&amp;Help</string>
     </property>
+    <addaction name="actionShortcuts"/>
+    <addaction name="separator"/>
     <addaction name="actionUserManual"/>
     <addaction name="actionACmodification"/>
     <addaction name="actionFrequencyGeneratorModification"/>
     <addaction name="separator"/>
     <addaction name="actionAbout"/>
     <addaction name="actionAboutQt"/>
-   </widget>
-   <widget class="QMenu" name="menuExport">
-    <property name="title">
-     <string>&amp;Export</string>
-    </property>
    </widget>
    <addaction name="menuFile"/>
    <addaction name="menuExport"/>
@@ -81,30 +94,15 @@
    <addaction name="menuHelp"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
-  <widget class="QToolBar" name="toolBar">
-   <property name="windowTitle">
-    <string>toolBar</string>
-   </property>
-   <attribute name="toolBarArea">
-    <enum>LeftToolBarArea</enum>
-   </attribute>
-   <attribute name="toolBarBreak">
-    <bool>false</bool>
-   </attribute>
-   <addaction name="actionSampling"/>
-   <addaction name="actionRefresh"/>
-   <addaction name="separator"/>
-   <addaction name="actionPhosphor"/>
-   <addaction name="actionHistogram"/>
-   <addaction name="actionZoom"/>
-   <addaction name="actionMeasure"/>
-  </widget>
   <action name="actionOpen">
    <property name="text">
-    <string>&amp;Open Settings ..</string>
+    <string>&amp;Open Settings…</string>
    </property>
    <property name="shortcut">
     <string>Ctrl+O</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="actionSave">
@@ -114,37 +112,139 @@
    <property name="shortcut">
     <string>Ctrl+S</string>
    </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
   </action>
   <action name="actionSave_as">
    <property name="text">
-    <string>Save Settings &amp;As ..</string>
+    <string>Save Settings &amp;As…</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+Shift+S</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionSettings">
+   <property name="text">
+    <string>Se&amp;ttings…</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+,</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::PreferencesRole</enum>
    </property>
   </action>
   <action name="actionExit">
    <property name="text">
-    <string>&amp;Exit</string>
+    <string>&amp;Quit</string>
    </property>
    <property name="shortcut">
     <string>Ctrl+Q</string>
    </property>
+   <property name="menuRole">
+    <enum>QAction::QuitRole</enum>
+   </property>
   </action>
-  <action name="actionSampling">
+  <action name="actionViewScope">
    <property name="checkable">
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>S&amp;ampling</string>
+    <string>&amp;Oscilloscope</string>
    </property>
    <property name="shortcut">
-    <string>Space</string>
+    <string>Ctrl+1</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
-  <action name="actionRefresh">
+  <action name="actionViewSpectrum">
    <property name="checkable">
-    <bool>false</bool>
+    <bool>true</bool>
    </property>
    <property name="text">
-    <string>&amp;Refresh</string>
+    <string>S&amp;pectrum</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+2</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionViewXY">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>&amp;XY</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+3</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionTimeCursors">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Time Cursors</string>
+   </property>
+   <property name="shortcut">
+    <string>C</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionLevelCursors">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Level Cursors</string>
+   </property>
+   <property name="shortcut">
+    <string>V</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionZoom">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Zoom Between Cursors</string>
+   </property>
+   <property name="shortcut">
+    <string>Z</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionGrid">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>&amp;Grid</string>
+   </property>
+   <property name="shortcut">
+    <string>G</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="actionPhosphor">
@@ -152,7 +252,13 @@
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>&amp;Phosphor</string>
+    <string>&amp;Phosphor Persistence</string>
+   </property>
+   <property name="shortcut">
+    <string>P</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="actionHistogram">
@@ -162,51 +268,102 @@
    <property name="text">
     <string>&amp;Histogram</string>
    </property>
+   <property name="shortcut">
+    <string>H</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
   </action>
-  <action name="actionZoom">
+  <action name="actionInspector">
    <property name="checkable">
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>&amp;Zoom</string>
+    <string>&amp;Inspector</string>
+   </property>
+   <property name="shortcut">
+    <string>I</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
-  <action name="actionMeasure">
+  <action name="actionDarkMode">
    <property name="checkable">
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>&amp;Measure</string>
+    <string>&amp;Dark Appearance</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
-  <action name="actionDocking_windows">
+  <action name="actionSampling">
    <property name="text">
-    <string>Docking windows</string>
+    <string>&amp;Stop</string>
+   </property>
+   <property name="shortcut">
+    <string>Space</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
-  <action name="actionToolbars">
+  <action name="actionSingle">
    <property name="text">
-    <string>Toolbars</string>
+    <string>Si&amp;ngle Capture</string>
+   </property>
+   <property name="shortcut">
+    <string>S</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
-  <action name="actionUserManual">
+  <action name="actionAutoSetup">
    <property name="text">
-    <string>&amp;User Manual</string>
+    <string>&amp;Auto Setup</string>
+   </property>
+   <property name="shortcut">
+    <string>A</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
-  <action name="actionAbout">
+  <action name="actionRefresh">
    <property name="text">
-    <string>&amp;About ..</string>
+    <string>&amp;Restart Roll</string>
+   </property>
+   <property name="shortcut">
+    <string>R</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
-  <action name="actionAboutQt">
+  <action name="actionTimebaseShorter">
    <property name="text">
-    <string>About &amp;Qt..</string>
+    <string>&amp;Faster Timebase</string>
+   </property>
+   <property name="shortcut">
+    <string>-</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
-  <action name="actionSettings">
+  <action name="actionTimebaseLonger">
    <property name="text">
-    <string>&amp;Settings ..</string>
+    <string>S&amp;lower Timebase</string>
+   </property>
+   <property name="shortcut">
+    <string>+</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="actionCalibrateOffset">
@@ -214,7 +371,10 @@
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>Calibrate &amp;Offset</string>
+    <string>&amp;Calibrate Offset…</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="actionManualCommand">
@@ -222,17 +382,58 @@
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>&amp;Manual command</string>
+    <string>&amp;Manual Command</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionShortcuts">
+   <property name="text">
+    <string>&amp;Keyboard and Mouse</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionUserManual">
+   <property name="text">
+    <string>&amp;User Manual</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="actionACmodification">
    <property name="text">
-    <string>AC &amp;Modification</string>
+    <string>&amp;AC Coupling Modification</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="actionFrequencyGeneratorModification">
    <property name="text">
     <string>&amp;Frequency Generator Modification</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::NoRole</enum>
+   </property>
+  </action>
+  <action name="actionAbout">
+   <property name="text">
+    <string>&amp;About OpenHantek</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::AboutRole</enum>
+   </property>
+  </action>
+  <action name="actionAboutQt">
+   <property name="text">
+    <string>About &amp;Qt</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::AboutQtRole</enum>
    </property>
   </action>
  </widget>

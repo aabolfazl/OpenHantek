@@ -12,6 +12,7 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <cmath>
 
 #include "animatedreveal.h"
 #include "inspector.h"
@@ -90,16 +91,6 @@ InspectorSection::InspectorSection( const QString &title, QWidget *trailing, QWi
     outer->setSpacing( 0 );
     auto *heading = sectionBar( title, trailing );
     heading->setObjectName( "inspectorSectionHeading" );
-    auto *glyph = new QLabel();
-    glyph->setFixedSize( 14, 14 );
-    const QString icon = title == tr( "Vertical" )      ? "wave"
-                         : title == tr( "Trigger" )     ? "trigger"
-                         : title == tr( "Acquisition" ) ? "clock"
-                         : title == tr( "Spectrum" )    ? "spectrum"
-                                                        : "sliders";
-    glyph->setProperty( "vectorGlyph", icon );
-    glyph->setPixmap( vectorIcon( icon ).pixmap( QSize( 14, 14 ), devicePixelRatioF() ) );
-    static_cast< QHBoxLayout * >( heading->layout() )->insertWidget( 0, glyph );
     outer->addWidget( heading );
 
     QWidget *body = new QWidget();
@@ -134,9 +125,9 @@ Inspector::Inspector( DsoSettingsScope *scope, const Dso::ControlSpecification *
     outer->setContentsMargins( 0, 0, 0, 0 );
     outer->setSpacing( 0 );
 
-    liveBadge = badge( tr( "LIVE" ) );
-    liveBadge->setObjectName( "liveBadge" );
-    auto *heading = sectionBar( tr( "Instrument setup" ), liveBadge, true );
+    auto *close = iconButton( "close", tr( "Hide the setup panel · I" ) );
+    connect( close, &QToolButton::clicked, this, &Inspector::closeRequested );
+    auto *heading = sectionBar( tr( "Setup" ), close, true );
     heading->setObjectName( "inspectorHeading" );
     outer->addWidget( heading );
 
@@ -153,7 +144,7 @@ Inspector::Inspector( DsoSettingsScope *scope, const Dso::ControlSpecification *
     columnLayout->setSpacing( 0 );
 
     columnLayout->addWidget( buildVertical() );
-    columnLayout->addWidget( buildTrigger() );
+    columnLayout->addWidget( triggerSection = buildTrigger() );
     columnLayout->addWidget( buildAcquisition() );
     columnLayout->addWidget( spectrumSection = buildSpectrum() );
     spectrumSection->setVisible( view->viewMode == 1 );
@@ -282,14 +273,13 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
     if ( isMath ) {
         cardLayout->setSpacing( 0 );
         auto *details = new QWidget();
+        details->setObjectName( "mathDetails" );
         auto *detailsLayout = new QVBoxLayout( details );
         detailsLayout->setContentsMargins( 0, 8, 0, 0 );
         detailsLayout->setSpacing( 8 );
         detailsLayout->addWidget( scaleRow );
         detailsLayout->addWidget( secondRow );
-        row.reveal = new AnimatedReveal( details, Qt::Vertical, &view->reducedMotion );
-        row.reveal->setObjectName( "mathReveal" );
-        cardLayout->addWidget( row.reveal );
+        cardLayout->addWidget( details );
     } else
         cardLayout->addWidget( secondRow );
 
@@ -303,9 +293,6 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
         scope->voltage[ channel ].visible = checked;
         channelRows[ int( channel ) ].scaleRow->setEnabled( checked );
         channelRows[ int( channel ) ].secondRow->setEnabled( checked );
-        if ( channel >= spec->channels ) {
-            channelRows[ int( channel ) ].reveal->setExpanded( checked );
-        }
         emit usedChannelChanged( channel, checked ? ( channel >= spec->channels ? 3 : 1 ) : 0 );
     } );
     connect( row.scale, &QComboBox::currentIndexChanged, this, [ this, channel ]( int index ) {
@@ -348,7 +335,7 @@ QWidget *Inspector::buildChannelCard( ChannelID channel ) {
 
 
 InspectorSection *Inspector::buildVertical() {
-    InspectorSection *section = new InspectorSection( tr( "Vertical" ), faint( tr( "%1 channels" ).arg( spec->channels ) ) );
+    InspectorSection *section = new InspectorSection( tr( "Channels" ), faint( tr( "%1 + math" ).arg( spec->channels ) ) );
     for ( ChannelID channel = 0; channel < scope->voltage.size(); ++channel ) {
 
         section->addRow( buildChannelCard( channel ) );
@@ -746,6 +733,167 @@ void Inspector::stepGain( ChannelID channel, int direction ) {
 }
 
 
+static int nearestLogIndex( const std::vector< double > &values, double wanted ) {
+    int best = -1;
+    double bestDistance = 0;
+    for ( size_t i = 0; i < values.size(); ++i ) {
+        if ( !( values[ i ] > 0 ) )
+            continue;
+        const double distance = std::abs( std::log( values[ i ] / wanted ) );
+        if ( best < 0 || distance < bestDistance - 1e-12 ) {
+            best = int( i );
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+
+
+bool Inspector::applyChannelEnabled( ChannelID channel, bool enabled ) {
+    if ( int( channel ) >= channelRows.size() )
+        return false;
+    channelRows[ int( channel ) ].toggle->setChecked( enabled );
+    return true;
+}
+
+
+double Inspector::applyGain( ChannelID channel, double voltsPerDiv ) {
+    if ( int( channel ) >= channelRows.size() || !( voltsPerDiv > 0 ) )
+        return 0;
+    const bool isMath = channel >= spec->channels;
+    std::vector< double > values = isMath ? scope->mathGainSteps : scope->gainSteps;
+    for ( double &value : values )
+        value *= scope->voltage[ channel ].probeAttn;
+    const int index = nearestLogIndex( values, voltsPerDiv );
+    if ( index < 0 )
+        return 0;
+    channelRows[ int( channel ) ].scale->setCurrentIndex( index );
+    return scope->gain( channel );
+}
+
+
+bool Inspector::applyProbe( ChannelID channel, double attenuation ) {
+    if ( int( channel ) >= channelRows.size() || !channelRows[ int( channel ) ].probe || !( attenuation > 0 ) )
+        return false;
+    QComboBox *probe = channelRows[ int( channel ) ].probe;
+    int index = probe->findData( attenuation );
+    if ( index < 0 ) {
+        QSignalBlocker blocker( probe );
+        probe->addItem( QString::number( attenuation, 'g', 12 ) + QStringLiteral( "×" ), attenuation );
+        index = probe->count() - 1;
+    }
+    probe->setCurrentIndex( index );
+    return true;
+}
+
+
+bool Inspector::applyCoupling( ChannelID channel, Dso::Coupling coupling ) {
+    if ( int( channel ) >= channelRows.size() || channel >= spec->channels )
+        return false;
+    QComboBox *misc = channelRows[ int( channel ) ].misc;
+    const int index = misc->findText( Dso::couplingString( coupling ) );
+    if ( index < 0 )
+        return false;
+    misc->setCurrentIndex( index );
+    return true;
+}
+
+
+bool Inspector::applyInverted( ChannelID channel, bool inverted ) {
+    if ( int( channel ) >= channelRows.size() || !channelRows[ int( channel ) ].invert )
+        return false;
+    channelRows[ int( channel ) ].invert->setChecked( inverted );
+    return true;
+}
+
+
+bool Inspector::applyMathMode( const QString &operation ) {
+    if ( channelRows.isEmpty() )
+        return false;
+    QComboBox *misc = channelRows.last().misc;
+    for ( int i = 0; i < misc->count(); ++i )
+        if ( misc->itemText( i ).compare( operation.trimmed(), Qt::CaseInsensitive ) == 0 ) {
+            misc->setCurrentIndex( i );
+            return true;
+        }
+    return false;
+}
+
+
+double Inspector::applyTimebase( double secondsPerDiv ) {
+    if ( !( secondsPerDiv > 0 ) )
+        return 0;
+    std::vector< double > offered;
+    for ( int i = 0; i < timebase->count(); ++i )
+        offered.push_back( timebase->itemData( i ).toDouble() );
+    const int index = nearestLogIndex( offered, secondsPerDiv );
+    if ( index < 0 )
+        return 0;
+    timebase->setCurrentIndex( index );
+    return offered[ size_t( index ) ];
+}
+
+
+bool Inspector::applyTriggerMode( Dso::TriggerMode mode ) {
+    const int index = offeredModes.indexOf( mode );
+    if ( index < 0 )
+        return false;
+    scope->trigger.mode = mode;
+    triggerMode->setCurrentIndex( index );
+    emit triggerModeChanged( mode );
+    return true;
+}
+
+
+void Inspector::applyTriggerSlope( Dso::Slope slope ) {
+    scope->trigger.slope = slope;
+    triggerEdge->setCurrentIndex( int( slope ) );
+    emit triggerSlopeChanged( slope );
+}
+
+
+bool Inspector::applyTriggerSource( int source ) {
+    if ( source < 0 || source >= triggerSource->count() )
+        return false;
+    triggerSource->setCurrentIndex( source );
+    return true;
+}
+
+
+void Inspector::applyTriggerLevel( double volts ) {
+    const auto ch = ChannelID( std::clamp( scope->trigger.source, 0, int( scope->voltage.size() ) - 1 ) );
+    scope->voltage[ ch ].trigger = volts;
+    updateTriggerLevel();
+    emit triggerLevelChanged( ch, volts );
+}
+
+
+void Inspector::applyTriggerFilter( int smooth ) {
+    smooth = std::clamp( smooth, 0, triggerFilter->count() - 1 );
+    scope->trigger.smooth = smooth;
+    triggerFilter->setCurrentIndex( smooth );
+    emit triggerSmoothChanged( smooth );
+}
+
+
+QStringList Inspector::couplingNames( ChannelID channel ) const {
+    QStringList names;
+    if ( int( channel ) < channelRows.size() && channel < spec->channels )
+        for ( int i = 0; i < channelRows[ int( channel ) ].misc->count(); ++i )
+            names << channelRows[ int( channel ) ].misc->itemText( i );
+    return names;
+}
+
+
+QStringList Inspector::mathOperationNames() const {
+    QStringList names;
+    if ( !channelRows.isEmpty() )
+        for ( int i = 0; i < channelRows.last().misc->count(); ++i )
+            names << channelRows.last().misc->itemText( i );
+    return names;
+}
+
+
 void Inspector::setChannelUsed( ChannelID channel, bool used ) {
     if ( int( channel ) >= channelRows.size() )
         return;
@@ -753,9 +901,6 @@ void Inspector::setChannelUsed( ChannelID channel, bool used ) {
     channelRows[ int( channel ) ].toggle->setChecked( used );
     channelRows[ int( channel ) ].scaleRow->setEnabled( used );
     channelRows[ int( channel ) ].secondRow->setEnabled( used );
-    if ( channel >= spec->channels ) {
-        channelRows[ int( channel ) ].reveal->setExpanded( used );
-    }
 }
 
 
@@ -856,7 +1001,11 @@ void Inspector::updateTriggerLevel() {
     triggerLevel->setValue( qRound( scope->voltage[ ch ].trigger / scope->gain( ch ) / 4 * 100 ) );
     triggerLevelValue->setText( valueToString( scope->voltage[ ch ].trigger, UNIT_VOLTS, 3 ) );
 }
-void Inspector::setSampling( bool running ) { liveBadge->setText( running ? tr( "LIVE" ) : tr( "HOLD" ) ); }
+void Inspector::setSampling( bool running ) { Q_UNUSED( running ) }
+QWidget *Inspector::takeTriggerSection() {
+    columnLayout->removeWidget( triggerSection );
+    return triggerSection;
+}
 void Inspector::refreshTheme() {
     for ( int i = 0; i < channelRows.size(); ++i ) {
         QString color = instrumentTheme().channel( i ).name();

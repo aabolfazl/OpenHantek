@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include <QDialog>
+#include <QStringList>
 class DsoConfigAnalysisPage;
 class DsoConfigScopePage;
 class DsoSettings;
@@ -15,6 +16,8 @@ class DsoConfigDialog : public QDialog {
     Q_OBJECT
   public:
     DsoConfigDialog( DsoSettings *settings, QWidget *parent = nullptr );
+    void addPage( const QString &name, const QString &icon, const QString &description, QWidget *page );
+    void showPage( int page );
   public slots:
     void accept() override;
     void reject() override;
@@ -36,5 +39,6 @@ class DsoConfigDialog : public QDialog {
     QCheckBox *reduceMotion;
     QButtonGroup *themes;
     QPropertyAnimation *pageMotion;
+    QStringList pageIcons, pageDescriptions;
     bool savedDark, savedReducedMotion;
 };

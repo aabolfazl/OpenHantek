@@ -5,6 +5,7 @@
 #include "exporting/exporterregistry.h"
 #include "exporting/exportjson.h"
 #include "mainwindow.h"
+#include "mcp/mcpserver.h"
 #include "ui/animatedreveal.h"
 #include "ui/inspector.h"
 #include "ui/instrumentshell.h"
@@ -18,8 +19,12 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QFrame>
+#include <QLabel>
 #include <QListWidget>
 #include <QMenu>
+#include <QMenuBar>
+#include <QShortcut>
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
@@ -64,19 +69,19 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
         return nullptr;
     };
     auto combo = [ & ]( const QString &name ) -> QComboBox * {
-        for ( auto *c : inspector->findChildren< QComboBox * >() )
+        for ( auto *c : shell->findChildren< QComboBox * >() )
             if ( c->accessibleName() == name )
                 return c;
         return nullptr;
     };
     auto toggle = [ & ]( const QString &name ) -> QCheckBox * {
-        for ( auto *c : inspector->findChildren< QCheckBox * >() )
+        for ( auto *c : shell->findChildren< QCheckBox * >() )
             if ( c->accessibleName() == name )
                 return c;
         return nullptr;
     };
     auto slider = [ & ]( const QString &name ) -> QSlider * {
-        for ( auto *s : inspector->findChildren< QSlider * >() )
+        for ( auto *s : shell->findChildren< QSlider * >() )
             if ( s->accessibleName() == name )
                 return s;
         return nullptr;
@@ -276,12 +281,12 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
     check( canvas->grab().toImage() != beforeImage, "Overview drag redraws the held plot" );
     check( sameSamples( canvas->data(), stopped ), "Overview drag preserves held samples" );
     double priorWidth = view.zoomEnd - view.zoomStart;
-    int right = qRound( ( view.zoomEnd + 5 ) / 10 * ( overview->width() - 1 ) + .5 );
+    int right = qRound( 8.5 + ( view.zoomEnd + 5 ) / 10 * ( overview->width() - 17 ) );
     drag( overview, QPoint( right, 22 ), QPoint( right - 40, 22 ) );
     check( view.zoomEnd - view.zoomStart < priorWidth, "Overview edge changes zoom width" );
     QTest::mouseDClick( overview, Qt::LeftButton, Qt::NoModifier, QPoint( overview->width() / 2, 22 ) );
     check( !view.zoom, "Overview double-click restores full capture" );
-    button( "Cursors" )->setChecked( true );
+    button( "Time cursors · C" )->setChecked( true );
     auto r = canvas->plotRect();
     scope.setMarker( 0, -1 );
     scope.setMarker( 1, 1 );
@@ -308,8 +313,10 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
                QString( "Interpolation %1 leaves captured samples unchanged" ).arg( mode ) );
     }
     combo( "Trace interpolation" )->setCurrentIndex( 1 );
-    for ( const QString &mode : { QString( "Spectrum" ), QString( "XY" ), QString( "Oscilloscope" ) } ) {
-        button( mode )->click();
+    auto *picker = shell->findChild< QToolButton * >( "viewPicker" );
+    for ( int index : { 1, 2, 0 } ) {
+        picker->menu()->actions()[ index ]->trigger();
+        const QString mode = picker->text();
         QString name = "/tmp/openhantek-check-" + mode.toLower() + ".svg";
         check( canvas->exportSvg( name ), mode + " exports held vector plot" );
     }
@@ -355,6 +362,15 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
                QString( "Curated export menu opens in %1 theme" ).arg( dark ? "dark" : "light" ) );
         menu->grab().save( QString( "/tmp/openhantek-export-%1.png" ).arg( dark ? "dark" : "light" ) );
         menu->hide();
+        shell->showTriggerPopover();
+        QTest::qWait( 50 );
+        auto *popover = shell->findChild< QFrame * >( "popoverWindow" );
+        check( popover && popover->isVisible() && button( "Normal" ) && popover->isAncestorOf( button( "Normal" ) ),
+               QString( "Trigger popover holds the trigger controls in %1 theme" ).arg( dark ? "dark" : "light" ) );
+        if ( popover ) {
+            popover->grab().save( QString( "/tmp/openhantek-trigger-%1.png" ).arg( dark ? "dark" : "light" ) );
+            popover->hide();
+        }
         window->grab().save( QString( "/tmp/openhantek-verified-%1.png" ).arg( dark ? "dark" : "light" ) );
     }
     auto saveAction = [ & ]( QAction *action, const QString &path ) {
@@ -424,7 +440,7 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
         check( !QPixmap( ":/images/OpenHantek.png" ).isNull() && !QPixmap( ":/config/instrument-detail.png" ).isNull(),
                "Generated settings art and launcher asset bundled" );
         auto *nav = preferences->findChild< QListWidget * >( "settingsNavigation" );
-        check( nav && nav->count() == 4, "Four compact settings sections" );
+        check( nav && nav->count() == 5 && nav->item( 4 )->text() == "MCP server", "Five settings sections, MCP server last" );
         auto *light = preferences->findChild< QAbstractButton * >( "lightAppearance" );
         auto *dark = preferences->findChild< QAbstractButton * >( "darkAppearance" );
         light->setChecked( true );
@@ -435,12 +451,20 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
         QTest::qWait( 100 );
         check( instrumentTheme().dark, "Dark appearance previews immediately" );
         preferences->grab().save( "/tmp/openhantek-settings-dark.png" );
-        for ( int page = 1; page < 4; ++page ) {
+        for ( int page = 1; page < 5; ++page ) {
             nav->setCurrentRow( page );
             QTest::qWait( 180 );
             preferences->grab().save( QString( "/tmp/openhantek-settings-page-%1.png" ).arg( page ) );
             check( preferences->size() == QSize( 800, 640 ), QString( "Settings page %1 preserves window geometry" ).arg( page ) );
         }
+        auto *mcpEnabled = preferences->findChild< QCheckBox * >( "mcpEnabled" );
+        QLabel *mcpStatus = nullptr;
+        for ( auto *l : preferences->findChildren< QLabel * >() )
+            if ( l->accessibleName() == "MCP server status" )
+                mcpStatus = l;
+        check( mcpEnabled && mcpStatus && mcpEnabled->isVisible() &&
+                   mcpStatus->text() == ( window->mcp()->isListening() ? "Listening" : "Off" ),
+               "MCP server settings page shows the server state" );
         auto *motion = preferences->findChild< QCheckBox * >( "reduceMotion" );
         motion->setChecked( !oldReduced );
         check( view.reducedMotion == !oldReduced, "Reduce motion previews immediately" );
@@ -489,26 +513,34 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
     settings->alwaysSave = false;
     view.reducedMotion = false;
     const QRect workspaceGeometry = window->geometry();
-    auto *mathReveal = static_cast< AnimatedReveal * >( shell->findChild< QWidget * >( "mathReveal" ) );
+    auto *mathDetails = shell->findChild< QWidget * >( "mathDetails" );
+    auto *displaySection = combo( "Trace interpolation" );
     toggle( "Math channel" )->setChecked( true );
-    QTest::qWait( 220 );
-    const int expandedMath = mathReveal->height();
+    QTest::qWait( 80 );
+    const int plotHeight = canvas->height();
+    const QRect detailsBefore( mathDetails->mapTo( window, QPoint() ), mathDetails->size() );
+    const QPoint displayBefore = displaySection->mapTo( window, QPoint() );
     toggle( "Math channel" )->click();
-    QTest::qWait( 70 );
-    check( mathReveal->height() > 0 && mathReveal->height() < expandedMath, "Math closes through intermediate heights" );
+    QTest::qWait( 80 );
+    check( canvas->height() == plotHeight && QRect( mathDetails->mapTo( window, QPoint() ), mathDetails->size() ) == detailsBefore &&
+               displaySection->mapTo( window, QPoint() ) == displayBefore,
+           QString( "Turning math off keeps the plot and the setup panel still (plot %1 → %2 px)" )
+               .arg( plotHeight )
+               .arg( canvas->height() ) );
     for ( int n = 0; n < 8; ++n ) {
         toggle( "Math channel" )->click();
         QTest::qWait( 25 );
     }
     toggle( "Math channel" )->setChecked( false );
-    QTest::qWait( 240 );
-    check( mathReveal->height() == 0 && !mathReveal->isAnimating(), "Rapid math toggles settle fully closed" );
+    QTest::qWait( 80 );
+    check( canvas->height() == plotHeight && displaySection->mapTo( window, QPoint() ) == displayBefore,
+           "Rapid math toggles leave the layout where it was" );
     check( window->geometry() == workspaceGeometry && window->isEnabled() && inspector->isEnabled(),
            "Math transitions preserve window geometry and enabled controls" );
     check( scope.voltage[ 0 ].used && scope.voltage[ 1 ].used, "Math does not disable physical channels" );
     view.reducedMotion = oldReduced;
 
-    cancelModal( [ & ] { button( "Keyboard shortcuts" )->click(); }, "Keyboard help opens and closes" );
+    cancelModal( [ & ] { window->findChild< QAction * >( "actionShortcuts" )->trigger(); }, "Keyboard help opens and closes" );
     window->activateWindow();
     QApplication::setActiveWindow( window );
     shell->setFocus();
@@ -536,7 +568,57 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
     wait( [ & ] { return button( "Run" ); } );
     QTest::keyClick( shell, Qt::Key_Space );
     check( wait( [ & ] { return button( "Stop" ); } ), "Space shortcut resumes acquisition" );
-    auto *panelButton = button( "Toggle inspector · I" );
+    QHash< QString, QObject * > keyOwners;
+    QStringList clashes;
+    auto claim = [ & ]( const QKeySequence &key, QObject *owner ) {
+        const QString text = key.toString();
+        if ( text.isEmpty() )
+            return;
+        if ( keyOwners.contains( text ) && keyOwners[ text ] != owner )
+            clashes << text;
+        keyOwners[ text ] = owner;
+    };
+    for ( auto *action : window->findChildren< QAction * >() )
+        for ( const auto &key : action->shortcuts() )
+            claim( key, action );
+    for ( auto *shortcut : window->findChildren< QShortcut * >() )
+        claim( shortcut->key(), shortcut );
+    check( clashes.isEmpty(), "No two commands share a keyboard shortcut " + clashes.join( ' ' ) );
+    QStringList menuTitles;
+    for ( auto *menuAction : window->menuBar()->actions() )
+        menuTitles << menuAction->text().remove( '&' );
+    check( menuTitles == QStringList( { "File", "Export", "View", "Oscilloscope", "Help" } ),
+           "Menu bar is File, Export, View, Oscilloscope, Help" );
+    QStringList fixedColourIcons;
+    int menuIcons = 0;
+    for ( auto *menuAction : window->menuBar()->actions() )
+        for ( auto *item : menuAction->menu()->actions() )
+            if ( !item->icon().isNull() ) {
+                ++menuIcons;
+#ifdef Q_OS_MACOS
+                if ( !item->icon().isMask() )
+                    fixedColourIcons << item->text();
+#endif
+            }
+    check( menuIcons >= 20 && fixedColourIcons.isEmpty(),
+           QString( "%1 menu icons follow the menu's own light/dark appearance %2" ).arg( menuIcons ).arg( fixedColourIcons.join( ", " ) ) );
+    auto *gridAction = window->findChild< QAction * >( "actionGrid" );
+    shell->setGridVisible( false );
+    check( gridAction && !gridAction->isChecked(), "Grid menu item follows the rail" );
+    gridAction->trigger();
+    check( gridAction->isChecked() && button( "Grid · G" )->isChecked(), "Grid menu item drives the rail" );
+    auto *spectrumAction = window->findChild< QAction * >( "actionViewSpectrum" );
+    spectrumAction->trigger();
+    check( view.viewMode == 1 && !window->findChild< QAction * >( "actionHistogram" )->isEnabled(),
+           "View menu switches to spectrum and disables histogram" );
+    window->findChild< QAction * >( "actionViewScope" )->trigger();
+    check( view.viewMode == 0 && window->findChild< QAction * >( "actionViewScope" )->isChecked(),
+           "View menu returns to the oscilloscope" );
+    shell->setCursors( !view.cursorsVisible );
+    check( window->findChild< QAction * >( "actionTimeCursors" )->isChecked() == view.cursorsVisible,
+           "Time cursor menu item follows the workspace" );
+    shell->setCursors( !view.cursorsVisible );
+    auto *panelButton = button( "Setup panel · I" );
     panelButton->click();
     check( wait( [ & ] { return !inspector->isVisible(); } ), "Inspector hides" );
     panelButton->click();
@@ -544,7 +626,10 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
     QTest::qWait( 220 );
     window->resize( 1200, 800 );
     QTest::qWait( 50 );
-    check( inspector->width() <= 300 && canvas->height() >= 260, "Compact window retains plot and scrollable inspector" );
+    check( inspector->width() <= 320 && canvas->height() >= 260,
+           QString( "Compact window retains plot and scrollable inspector (%1 px panel, %2 px plot)" )
+               .arg( inspector->width() )
+               .arg( canvas->height() ) );
     shell->setDarkMode( originalDark );
     lines << QString( "TOTAL | %1 passed | %2 failed" ).arg( passed ).arg( failures );
     lines << "NOT HARDWARE-VERIFIED | USB connection/reconnection, analogue coupling, calibration, physical printer output.";

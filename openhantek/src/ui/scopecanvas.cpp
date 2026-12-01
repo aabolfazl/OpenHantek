@@ -55,6 +55,11 @@ void ScopeCanvas::setGridIntensity( int v ) {
     view->gridIntensity = v;
     update();
 }
+void ScopeCanvas::setTriggerPosition( double position ) {
+    scope->trigger.position = std::clamp( position, 0.0, 1.0 );
+    emit triggerPositionChanged( scope->trigger.position );
+    refreshHandles();
+}
 void ScopeCanvas::setBanner( const QString &text ) {
     if ( bannerText == text )
         return;
@@ -93,23 +98,13 @@ ScopeCanvas::Peak ScopeCanvas::spectrumPeak( ChannelID channel ) const {
     if ( !lastData || channel >= lastData->channelCount() )
         return peak;
     const DataChannel *d = lastData->data( channel );
-    const auto &s = d->spectrum.samples;
-    const double interval = d->spectrum.interval;
-    if ( s.size() < 8 || !( interval > 0 ) )
+    const auto found = Measurements::spectrumPeaks( d->spectrum.samples, d->spectrum.interval,
+                                                    DIVS_TIME * scope->horizontal.frequencybase, 1 );
+    if ( found.empty() )
         return peak;
-    const size_t last = std::min( s.size() - 2, size_t( DIVS_TIME * scope->horizontal.frequencybase / interval ) );
-    size_t best = 0;
-    for ( size_t i = 3; i <= last; ++i )
-        if ( best == 0 || s[ i ] > s[ best ] )
-            best = i;
-    if ( best == 0 || s[ best ] <= s[ best - 1 ] || s[ best ] <= s[ best + 1 ] )
-        return peak;
-    const double a = s[ best - 1 ], b = s[ best ], c = s[ best + 1 ];
-    const double denominator = a - 2 * b + c;
-    const double delta = std::abs( denominator ) > 1e-12 ? std::clamp( .5 * ( a - c ) / denominator, -.5, .5 ) : 0.0;
-    peak.frequency = ( double( best ) + delta ) * interval;
-    peak.level = b - .25 * ( a - c ) * delta;
     peak.valid = true;
+    peak.frequency = found.front().frequency;
+    peak.level = found.front().level;
     return peak;
 }
 
@@ -382,8 +377,18 @@ void ScopeCanvas::paintScope( QPainter &p ) {
                         history.removeFirst();
                 }
             }
-            p.setPen( QPen( trace, decimated ? 0 : 1.15 ) );
-            p.drawPath( path );
+            if ( decimated && p.device() == this ) {
+                p.setPen( QPen( trace, 0 ) );
+                const double step = 1.0 / std::max( 1.0, devicePixelRatioF() );
+                for ( const QPointF &shift : { QPointF( 0, 0 ), QPointF( -step, 0 ), QPointF( step, 0 ), QPointF( 0, step ) } ) {
+                    p.translate( shift );
+                    p.drawPath( path );
+                    p.translate( -shift );
+                }
+            } else {
+                p.setPen( QPen( trace, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin ) );
+                p.drawPath( path );
+            }
             p.setRenderHint( QPainter::Antialiasing, view->antialiasing );
             p.setPen( QPen( trace, 2.5, Qt::SolidLine, Qt::RoundCap ) );
             p.drawPoints( dots );

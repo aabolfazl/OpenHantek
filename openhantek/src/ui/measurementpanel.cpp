@@ -282,16 +282,14 @@ void MeasurementPanel::channelUsedChanged() {
             rebuildTable();
             return;
         }
-        table->setFixedHeight( HEADER_HEIGHT + ROW_HEIGHT * std::clamp( int( statisticRows.size() ), 1, MAX_STATISTIC_ROWS ) );
+        table->setFixedHeight( HEADER_HEIGHT +
+                               ROW_HEIGHT * std::clamp( int( scope->voltage.size() * size_t( selected.size() ) ), 1, MAX_STATISTIC_ROWS ) );
         render();
         return;
     }
-    int visibleRows = 0;
     for ( ChannelID channel = 0; channel < scope->voltage.size(); ++channel ) {
         const bool used = scope->voltage[ channel ].used;
-        const bool isMath = channel + 1 == scope->voltage.size();
-        table->setRowHidden( int( channel ), isMath && !used );
-        visibleRows += !( isMath && !used );
+        table->setRowHidden( int( channel ), false );
         for ( int column = 0; column < table->columnCount(); ++column ) {
             QTableWidgetItem *item = table->item( int( channel ), column );
             if ( !item )
@@ -305,7 +303,7 @@ void MeasurementPanel::channelUsedChanged() {
             }
         }
     }
-    table->setFixedHeight( HEADER_HEIGHT + ROW_HEIGHT * visibleRows );
+    table->setFixedHeight( HEADER_HEIGHT + ROW_HEIGHT * int( scope->voltage.size() ) );
 }
 
 

@@ -17,7 +17,8 @@
 #include "viewconstants.h"
 #include "viewsettings.h"
 
-static const int STRIP_HEIGHT = 33;
+static const int STRIP_HEIGHT = 46;
+static const double GRIP_TOLERANCE = 10.0;
 
 
 OverviewStrip::OverviewStrip( DsoSettingsScope *scope, DsoSettingsView *view, QWidget *parent )
@@ -28,7 +29,7 @@ OverviewStrip::OverviewStrip( DsoSettingsScope *scope, DsoSettingsView *view, QW
     setMouseTracking( true );
     setFocusPolicy( Qt::StrongFocus );
     setAccessibleName( tr( "Acquisition zoom navigator" ) );
-    setToolTip( tr( "Drag the window to pan; drag either edge to resize. Click to center. Double-click or Escape for full capture. "
+    setToolTip( tr( "Drag the window to pan; drag a handle to zoom. Click to center. Double-click or Escape for the full record. "
                     "Arrow keys pan." ) );
 }
 
@@ -48,9 +49,9 @@ void OverviewStrip::paintEvent( QPaintEvent *event ) {
     QPainter painter( this );
     painter.setRenderHint( QPainter::Antialiasing, view->antialiasing );
 
-    painter.fillRect( rect(), theme.plotbar );
+    painter.fillRect( rect(), theme.plot );
 
-    const QRectF plot = QRectF( rect() ).adjusted( 0.5, 0.5, -0.5, -0.5 );
+    const QRectF plot = QRectF( rect() ).adjusted( 8.5, 6.5, -8.5, -7.5 );
 
     if ( lastData ) {
         const double xSpan = MARGIN_RIGHT - MARGIN_LEFT;
@@ -77,7 +78,9 @@ void OverviewStrip::paintEvent( QPaintEvent *event ) {
                 columnMax[ column ] = std::max( columnMax[ column ], vertex.y() );
             }
 
-            painter.setPen( QPen( theme.channel( channel ), 1 ) );
+            QColor trace = theme.channel( channel );
+            trace.setAlpha( 190 );
+            painter.setPen( QPen( trace, 1 ) );
             for ( int column = 0; column < columns; ++column ) {
                 const size_t index = size_t( column );
                 if ( columnMin[ index ] > columnMax[ index ] )
@@ -95,34 +98,38 @@ void OverviewStrip::paintEvent( QPaintEvent *event ) {
     const double span = MARGIN_RIGHT - MARGIN_LEFT;
     const double left = plot.left() + ( std::min( marker0, marker1 ) - MARGIN_LEFT ) / span * plot.width();
     const double right = plot.left() + ( std::max( marker0, marker1 ) - MARGIN_LEFT ) / span * plot.width();
-    const QRectF window( left, plot.top() + 2.5, std::max( 3.0, right - left ), plot.height() - 5.0 );
+    const QRectF window( left, 5.5, std::max( 3.0, right - left ), height() - 12.0 );
 
-    painter.setPen( QPen( view->zoom ? theme.ink : theme.faint, 1 ) );
-    QColor tint = theme.selection;
-    tint.setAlpha( view->zoom ? 100 : 35 );
-    painter.setBrush( tint );
-    painter.drawRoundedRect( window, 2, 2 );
-    painter.setPen( Qt::NoPen );
-    painter.setBrush( theme.muted );
-    painter.drawRect( QRectF( window.left() + 2, window.top() + 4, 2, 9 ) );
-    painter.drawRect( QRectF( window.right() - 4, window.top() + 4, 2, 9 ) );
-
-    const QString caption =
-        view->zoom ? tr( "ZOOM %1× · DRAG TO PAN" ).arg( 10 / ( marker1 - marker0 ), 0, 'f', 1 ) : tr( "OVERVIEW · DRAG TO ZOOM" );
-    QFont captionFont = InstrumentUi::monoFont( 9 );
-    painter.setFont( captionFont );
-    const QFontMetricsF metrics( captionFont );
-    const QRectF captionRect( 10, 6, metrics.horizontalAdvance( caption ) + 7, metrics.height() );
-    painter.fillRect( captionRect, theme.plotbar );
-    painter.setPen( theme.muted );
-    painter.drawText( captionRect, Qt::AlignLeft | Qt::AlignVCenter, caption );
-
-    painter.setPen( QPen( theme.line, 1 ) );
+    painter.setRenderHint( QPainter::Antialiasing, true );
+    if ( view->zoom ) {
+        QColor shade = theme.plot;
+        shade.setAlpha( 170 );
+        painter.fillRect( QRectF( 0, 0, window.left(), height() - 1 ), shade );
+        painter.fillRect( QRectF( window.right(), 0, width() - window.right(), height() - 1 ), shade );
+    }
+    painter.setPen( QPen( view->zoom ? theme.muted : theme.faint, 1.5 ) );
     painter.setBrush( Qt::NoBrush );
+    painter.drawRoundedRect( window, 6, 6 );
+
+    for ( double edge : { window.left(), window.right() } ) {
+        const QRectF grip( edge - 6, window.center().y() - 12, 12, 24 );
+        painter.setPen( QPen( theme.strong, 1 ) );
+        painter.setBrush( theme.raised );
+        painter.drawRoundedRect( grip, 4, 4 );
+        painter.setPen( QPen( theme.faint, 1 ) );
+        painter.drawLine( QPointF( grip.center().x() - 1.5, grip.top() + 7 ), QPointF( grip.center().x() - 1.5, grip.bottom() - 7 ) );
+        painter.drawLine( QPointF( grip.center().x() + 1.5, grip.top() + 7 ), QPointF( grip.center().x() + 1.5, grip.bottom() - 7 ) );
+    }
+
+    painter.setRenderHint( QPainter::Antialiasing, false );
+    painter.setPen( QPen( theme.line, 1 ) );
     painter.drawLine( QPointF( 0, height() - 0.5 ), QPointF( width(), height() - 0.5 ) );
 }
 
-double OverviewStrip::divisionAt( double x ) const { return ( x - .5 ) / std::max( 1, width() - 1 ) * 10 - 5; }
+double OverviewStrip::divisionAt( double x ) const {
+    const double inner = std::max( 1, width() - 17 );
+    return ( x - 8.5 ) / inner * 10 - 5;
+}
 
 void OverviewStrip::mousePressEvent( QMouseEvent *event ) {
     if ( event->button() != Qt::LeftButton )
@@ -130,7 +137,7 @@ void OverviewStrip::mousePressEvent( QMouseEvent *event ) {
     anchor = divisionAt( event->position().x() );
     initialLeft = view->zoomStart;
     initialRight = view->zoomEnd;
-    const double tolerance = 7.0 / std::max( 1, width() - 1 ) * 10;
+    const double tolerance = GRIP_TOLERANCE / std::max( 1, width() - 17 ) * 10;
     drag = std::abs( anchor - initialLeft ) < tolerance ? 2 : std::abs( anchor - initialRight ) < tolerance ? 3 : 1;
     if ( drag == 1 && ( anchor < initialLeft || anchor > initialRight ) ) {
         const double span = initialRight - initialLeft;
@@ -161,7 +168,7 @@ void OverviewStrip::mouseMoveEvent( QMouseEvent *event ) {
         moveSelection( event->position().x() );
     } else {
         const double x = divisionAt( event->position().x() );
-        const double tolerance = 7.0 / std::max( 1, width() - 1 ) * 10;
+        const double tolerance = GRIP_TOLERANCE / std::max( 1, width() - 17 ) * 10;
         setCursor( std::abs( x - view->zoomStart ) < tolerance || std::abs( x - view->zoomEnd ) < tolerance ? Qt::SizeHorCursor
                                                                                                             : Qt::OpenHandCursor );
     }

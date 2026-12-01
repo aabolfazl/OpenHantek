@@ -53,6 +53,7 @@ class ScopeCanvas : public QWidget {
     QList< ReadoutLine > readout() const;
   public slots:
     void showNew( std::shared_ptr< PPresult > );
+    void setTriggerPosition( double position );
   signals:
     void voltageOffsetChanged( ChannelID, double );
     void triggerPositionChanged( double );

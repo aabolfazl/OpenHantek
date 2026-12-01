@@ -135,6 +135,10 @@ DsoConfigDialog::DsoConfigDialog( DsoSettings *settings, QWidget *parent )
     contentsWidget->setSpacing( 3 );
     contentsWidget->setFrameShape( QFrame::NoFrame );
     const QStringList sections{ tr( "Appearance" ), tr( "Acquisition" ), tr( "Analysis" ), tr( "Application" ) };
+    pageIcons = QStringList{ "sun", "wave", "spectrum", "sliders" };
+    pageDescriptions = QStringList{ tr( "A clear workspace, in any light." ), tr( "Timing, traces and exported images." ),
+                                    tr( "Spectrum processing and signal measurements." ),
+                                    tr( "Preferences, configuration and hardware options." ) };
     for ( const QString &name : sections ) {
         auto *item = new QListWidgetItem( name, contentsWidget );
         item->setSizeHint( QSize( 142, 34 ) );
@@ -208,16 +212,6 @@ QWidget *DsoConfigDialog::buildAppearance() {
     auto *layout = new QVBoxLayout( page );
     layout->setContentsMargins( 0, 0, 0, 0 );
     layout->setSpacing( 16 );
-    auto *art = new QLabel();
-    art->setObjectName( "settingsArtwork" );
-    art->setFixedHeight( 96 );
-    const QPixmap source( ":/config/instrument-detail.png" );
-    art->setPixmap( source.scaled( 1120, 192, Qt::IgnoreAspectRatio, Qt::SmoothTransformation ) );
-    art->setScaledContents( true );
-    art->setMinimumWidth( 0 );
-    art->setSizePolicy( QSizePolicy::Ignored, QSizePolicy::Fixed );
-    art->setAlignment( Qt::AlignCenter );
-    layout->addWidget( art );
     auto *appearance = new QGroupBox( tr( "Interface" ) );
     auto *box = new QVBoxLayout( appearance );
     box->setSpacing( 12 );
@@ -258,20 +252,25 @@ QWidget *DsoConfigDialog::buildAppearance() {
     connect( reduceMotion, &QCheckBox::toggled, this, [ this ]( bool checked ) { settings->view.reducedMotion = checked; } );
     return page;
 }
+void DsoConfigDialog::addPage( const QString &name, const QString &icon, const QString &text, QWidget *page ) {
+    auto *item = new QListWidgetItem( name, contentsWidget );
+    item->setSizeHint( QSize( 142, 34 ) );
+    pageIcons << icon;
+    pageDescriptions << text;
+    pagesWidget->addWidget( scrollPage( page ) );
+    refreshIcons();
+}
+void DsoConfigDialog::showPage( int page ) { contentsWidget->setCurrentRow( page ); }
 void DsoConfigDialog::refreshIcons() {
-    const QStringList icons{ "sun", "wave", "spectrum", "sliders" };
-    for ( int i = 0; i < contentsWidget->count(); ++i )
-        contentsWidget->item( i )->setIcon( vectorIcon( icons[ i ] ) );
+    for ( int i = 0; i < contentsWidget->count() && i < pageIcons.size(); ++i )
+        contentsWidget->item( i )->setIcon( vectorIcon( pageIcons[ i ] ) );
     update();
 }
 void DsoConfigDialog::changePage( int page ) {
     if ( page < 0 )
         return;
-    const QStringList descriptions{ tr( "A clear workspace, in any light." ), tr( "Timing, traces and exported images." ),
-                                    tr( "Spectrum processing and signal measurements." ),
-                                    tr( "Preferences, configuration and hardware options." ) };
     heading->setText( contentsWidget->item( page )->text() );
-    description->setText( descriptions[ page ] );
+    description->setText( pageDescriptions.value( page ) );
     pageMotion->stop();
     pagesWidget->setCurrentIndex( page );
     if ( isVisible() && !settings->view.reducedMotion ) {

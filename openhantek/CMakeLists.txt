@@ -10,7 +10,7 @@ endif()
 
 
 find_package(Qt6PrintSupport REQUIRED)
-find_package(Qt6 REQUIRED COMPONENTS Svg)
+find_package(Qt6 REQUIRED COMPONENTS Svg Network)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
@@ -64,7 +64,7 @@ endif()
 # make executable
 add_executable(${PROJECT_NAME} ${EXECTYPE} ${SRC} ${HEADERS} ${UI}
 ${QRC} ${RC} ${TRANSLATION_BIN_FILES} ${TRANSLATION_QRC} ${ICONS})
-target_link_libraries(${PROJECT_NAME} Qt6::Widgets Qt6::PrintSupport Qt6::Svg )
+target_link_libraries(${PROJECT_NAME} Qt6::Widgets Qt6::PrintSupport Qt6::Svg Qt6::Network )
 if( APPLE AND BUILD_MACOSX_BUNDLE )
     find_package(Qt6 REQUIRED COMPONENTS DBus)
     target_link_libraries(${PROJECT_NAME} Qt6::DBus )
@@ -123,6 +123,7 @@ if(BUILD_UI_TESTS)
         src/hantekdso/controlspecification.cpp src/hantekdso/controlsettings.cpp src/hantekdso/enums.cpp src/hantekdso/mathmodes.cpp src/hantekdso/triggering.cpp
         src/hantekprotocol/controlStructs.cpp src/hantekprotocol/controlcommand.cpp
         src/post/ppresult.cpp src/post/measurements.cpp src/post/analysissettings.cpp src/utils/printutils.cpp
+        src/mcp/mcpserver.cpp src/mcp/scopetools.cpp
         res/application.qrc)
-    target_link_libraries(workspace-tests Qt6::Widgets Qt6::Svg Qt6::Test)
+    target_link_libraries(workspace-tests Qt6::Widgets Qt6::Svg Qt6::Network Qt6::Test)
 endif()

@@ -106,6 +106,7 @@ int main( int argc, char *argv[] ) {
     QString configFileName = QString();
     QString screenshotFileName = QString();
     int screenshotDelay = 1500;
+    int mcpPort = 0;
 
     { // do this early at program start ...
         // get font size and other global program settings:
@@ -202,7 +203,13 @@ int main( int argc, char *argv[] ) {
             QCoreApplication::translate( "main", "Milliseconds to wait before --screenshot grabs (default = 1500)" ),
             QCoreApplication::translate( "main", "ms" ) );
         p.addOption( screenshotDelayOption );
+        QCommandLineOption mcpOption(
+            "mcp", QCoreApplication::translate( "main", "Serve MCP for AI assistants on this local port, for this session only" ),
+            QCoreApplication::translate( "main", "port" ) );
+        p.addOption( mcpOption );
         p.process( parserApp );
+        if ( p.isSet( mcpOption ) )
+            mcpPort = p.value( mcpOption ).toInt();
         if ( p.isSet( configFileOption ) )
             configFileName = p.value( "config" );
         demoMode = p.isSet( demoModeOption );
@@ -371,28 +378,31 @@ int main( int argc, char *argv[] ) {
         int error = libusb_init( &context );
 #endif
         if ( error ) {
-            SelectSupportedDevice().showLibUSBFailedDialogModel( error );
-            return -1;
-        }
-        if ( !doNotTranslate && useLocale ) // localize USB error messages, supported: "en", "nl", "fr", "ru"
-            libusb_setlocale( QLocale().name().toLocal8Bit().constData() );
-
-        // SelectSupportedDevive returns a real device unless demoMode is true
-        if ( verboseLevel )
-            qDebug() << startupTime.elapsed() << "ms:"
-                     << "show splash screen";
-        scopeDevice = SelectSupportedDevice().showSelectDeviceModal( context, verboseLevel, autoConnect );
-        if ( scopeDevice && scopeDevice->isDemoDevice() ) {
-            libusb_exit( context ); // stop all USB activities
             context = nullptr;
-        } else {
-            QString errorMessage;
-            if ( scopeDevice == nullptr || !scopeDevice->connectDevice( errorMessage ) ) {
-                libusb_exit( context ); // clean USB
-                context = nullptr;
-                if ( !errorMessage.isEmpty() )
-                    qCritical() << errorMessage;
+            if ( !SelectSupportedDevice().showLibUSBFailedDialogModel( error ) )
                 return -1;
+            scopeDevice = std::unique_ptr< ScopeDevice >( new ScopeDevice() );
+        } else {
+            if ( !doNotTranslate && useLocale ) // localize USB error messages, supported: "en", "nl", "fr", "ru"
+                libusb_setlocale( QLocale().name().toLocal8Bit().constData() );
+
+            // SelectSupportedDevive returns a real device unless demoMode is true
+            if ( verboseLevel )
+                qDebug() << startupTime.elapsed() << "ms:"
+                         << "show splash screen";
+            scopeDevice = SelectSupportedDevice().showSelectDeviceModal( context, verboseLevel, autoConnect );
+            if ( scopeDevice && scopeDevice->isDemoDevice() ) {
+                libusb_exit( context ); // stop all USB activities
+                context = nullptr;
+            } else {
+                QString errorMessage;
+                if ( scopeDevice == nullptr || !scopeDevice->connectDevice( errorMessage ) ) {
+                    libusb_exit( context ); // clean USB
+                    context = nullptr;
+                    if ( !errorMessage.isEmpty() )
+                        qCritical() << errorMessage;
+                    return -1;
+                }
             }
         }
     } else {
@@ -521,6 +531,8 @@ int main( int argc, char *argv[] ) {
     QObject::connect( &exportRegistry, &ExporterRegistry::exporterStatusChanged, &openHantekMainWindow,
                       &MainWindow::exporterStatusChanged );
     openHantekMainWindow.show();
+    if ( mcpPort > 0 && mcpPort < 65536 )
+        openHantekMainWindow.startMcpServer( quint16( mcpPort ) );
 #ifdef OPENHANTEK_UI_CHECKS
     if ( verifyHardware ) {
         settings.alwaysSave = false;

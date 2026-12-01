@@ -13,6 +13,8 @@
 #include "exporting/exporterregistry.h"
 #include "exporting/exportjson.h"
 #include "hantekdsocontrol.h"
+#include "mcp/mcpserver.h"
+#include "mcp/scopetools.h"
 #include "post/ppresult.h"
 #include "ui/inspector.h"
 #include "ui/instrumentshell.h"
@@ -25,8 +27,21 @@
 
 #include "dsosettings.h"
 
+#include <QClipboard>
 #include <QDesktopServices>
 #include <QDir>
+#include <QGuiApplication>
+#include <QActionGroup>
+#include <QCheckBox>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QLabel>
+#include <QMenu>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QRandomGenerator>
+#include <QSettings>
+#include <QToolButton>
 #include <QFileDialog>
 #include <QLoggingCategory>
 #include <QMessageBox>
@@ -34,10 +49,22 @@
 #include <QPalette>
 #include <QPrintDialog>
 #include <QPrinter>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QValidator>
 
 #include "OH_VERSION.h"
+#include "ui/instrumenttheme.h"
+
+namespace {
+QIcon menuIcon( const QString &name ) {
+    QIcon icon = InstrumentUi::vectorIcon( name );
+#ifdef Q_OS_MACOS
+    icon.setIsMask( true );
+#endif
+    return icon;
+}
+}
 
 MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, ExporterRegistry *exporterRegistry, QWidget *parent )
     : QMainWindow( parent ), ui( new Ui::MainWindow ), dsoSettings( settings ), exporterRegistry( exporterRegistry ) {
@@ -47,91 +74,9 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
 
     // suppress nasty warnings, e.g. "kf5.kio.core: Invalid URL ..." or "qt.qpa.xcb: QXcbConnection: XCB error: 3 (BadWindow) ..."
     QLoggingCategory::setFilterRules( "kf5.kio.core=false\nqt.qpa.xcb=false" );
-    QVariantMap colorMap;
-    QString iconPath = QString( ":/images/" );
-    if ( QPalette().color( QPalette::Window ).lightness() < 128 ) { // automatic light/dark icon switch
-        iconPath += "darktheme/";                                   // select top window icons accordingly
-        colorMap.insert( "color-off", QColor( 208, 208, 208 ) );    // light grey normal
-        colorMap.insert( "color-active", QColor( 255, 255, 255 ) ); // white when selected
-    } else {
-        iconPath += "lighttheme/";
-    }
     elapsedTime.start();
 
     ui->setupUi( this );
-    iconPause = QIcon( iconPath + "pause.svg" );
-    iconPlay = QIcon( iconPath + "play.svg" );
-    ui->actionSampling->setIcon( iconPause );
-    QList< QKeySequence > shortcuts; // provide multiple shortcuts for ui->actionSampling.
-    // 1st entry in list is shown as shortcut in menu
-#ifdef Q_OS_WIN
-    shortcuts << QKeySequence( Qt::Key::Key_Space );
-#endif
-    shortcuts << QKeySequence( Qt::Key::Key_Space );
-    shortcuts << QKeySequence( Qt::Key::Key_Pause );
-#ifndef Q_OS_WIN
-
-#endif
-    ui->actionSampling->setShortcuts( shortcuts );
-    if ( dsoSettings->scope.toolTipVisible )
-        ui->actionSampling->setToolTip( tr( "Start and stop the sampling" ) );
-    else
-        ui->actionSampling->setToolTip( QString() );
-    ui->actionRefresh->setIcon( QIcon( iconPath + "refresh.svg" ) );
-    ui->actionRefresh->setShortcut( Qt::Key::Key_R );
-    if ( dsoSettings->scope.toolTipVisible )
-        ui->actionRefresh->setToolTip( tr( "Refresh the screen trace for slow 'Roll' mode" ) );
-    else
-        ui->actionRefresh->setToolTip( QString() );
-    ui->actionPhosphor->setIcon( QIcon( iconPath + "phosphor.svg" ) );
-    ui->actionPhosphor->setShortcut( Qt::Key::Key_P );
-    if ( dsoSettings->scope.toolTipVisible )
-        ui->actionPhosphor->setToolTip( tr( "Let the traces fade out slowly" ) );
-    else
-        ui->actionPhosphor->setToolTip( QString() );
-    ui->actionHistogram->setIcon( QIcon( iconPath + "histogram.svg" ) );
-    ui->actionHistogram->setShortcut( Qt::Key::Key_H );
-    if ( dsoSettings->scope.toolTipVisible )
-        ui->actionHistogram->setToolTip( tr( "Show a histogram of the voltage levels on the right side of the trace" ) );
-    else
-        ui->actionHistogram->setToolTip( QString() );
-    ui->actionZoom->setIcon( QIcon( iconPath + "zoom.svg" ) );
-    ui->actionZoom->setShortcut( Qt::Key::Key_Z );
-    if ( dsoSettings->scope.toolTipVisible )
-        ui->actionZoom->setToolTip( tr( "Zoom the range between the markers '1' and '2'" ) );
-    else
-        ui->actionZoom->setToolTip( QString() );
-    ui->actionMeasure->setIcon( QIcon( iconPath + "measure.svg" ) );
-    ui->actionMeasure->setShortcut( Qt::Key::Key_M );
-    if ( dsoSettings->scope.toolTipVisible )
-        ui->actionMeasure->setToolTip( tr( "Enable cursor measurements" ) );
-    else
-        ui->actionMeasure->setToolTip( QString() );
-    ui->actionOpen->setIcon( QIcon( iconPath + "open.svg" ) );
-    ui->actionOpen->setToolTip( tr( "Load scope settings from a config file" ) );
-    ui->actionSave->setIcon( QIcon( iconPath + "save.svg" ) );
-    ui->actionSave->setToolTip( tr( "Save the scope settings to the default location" ) );
-    ui->actionSave_as->setIcon( QIcon( iconPath + "save_as.svg" ) );
-    ui->actionSave_as->setToolTip( tr( "Save the scope settings to a user defined file" ) );
-    ui->actionExit->setIcon( QIcon( iconPath + "exit.svg" ) );
-    ui->actionExit->setToolTip( tr( "Exit the application" ) );
-    ui->actionSettings->setIcon( QIcon( iconPath + "settings.svg" ) );
-    ui->actionSettings->setToolTip( tr( "Define scope settings, analysis parameters and colors" ) );
-    ui->actionCalibrateOffset->setIcon( QIcon( iconPath + "offset.svg" ) );
-    ui->actionCalibrateOffset->setToolTip( tr( "Short-circuit both inputs and slowly select all voltage gain settings" ) );
-    ui->actionManualCommand->setIcon( QIcon( iconPath + "terminal.svg" ) );
-    ui->actionManualCommand->setToolTip( tr( "Send low level commands directly to the scope: 'CC XX XX'" ) );
-    ui->actionUserManual->setIcon( QIcon( iconPath + "book.svg" ) );
-    ui->actionUserManual->setToolTip( tr( "Read the fine manual" ) );
-    ui->actionACmodification->setIcon( QIcon( iconPath + "book.svg" ) );
-    ui->actionACmodification->setToolTip( tr( "Documentation how to add HW for AC coupled inputs" ) );
-    ui->actionFrequencyGeneratorModification->setIcon( QIcon( iconPath + "book.svg" ) );
-    ui->actionFrequencyGeneratorModification->setToolTip(
-        tr( "Documentation how to get jitter-free calibration frequency output" ) );
-    ui->actionAbout->setIcon( QIcon( iconPath + "about.svg" ) );
-    ui->actionAbout->setToolTip( tr( "Show info about the scope's HW and SW" ) );
-    ui->actionAboutQt->setIcon( QIcon( iconPath + "qt.svg" ) );
-    ui->actionAboutQt->setToolTip( tr( "Show info about Qt" ) );
 
     // Window title
     setWindowIcon( QIcon( ":/images/OpenHantek.png" ) );
@@ -140,67 +85,6 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
                               .arg( QString::fromStdString( VERSION ), dsoControl->getModel()->name )
                               .arg( dsoControl->getDevice()->getFwVersion(), 4, 16, QChar( '0' ) )
                         : tr( "OpenHantek6022 (%1) - " ).arg( QString::fromStdString( VERSION ) ) + tr( "Demo Mode" ) );
-
-#if ( QT_VERSION >= QT_VERSION_CHECK( 5, 6, 0 ) )
-    setDockOptions( dockOptions() | QMainWindow::GroupedDragging );
-#endif
-    QAction *action;
-    action = new QAction( QIcon( iconPath + "camera.svg" ), tr( "&Screenshot" ), this );
-    action->setToolTip( tr( "Make an immediate screenshot of the program window and save it into the current directory" ) );
-    connect( action, &QAction::triggered, this, [ this ]() { screenShot( SCREENSHOT, true ); } );
-    ui->menuExport->addAction( action );
-
-    action = new QAction( QIcon( iconPath + "clone.svg" ), tr( "&Hardcopy" ), this );
-    action->setToolTip( tr( "Make an immediate (printable) hardcopy of the display and save it into the current directory" ) );
-    connect( action, &QAction::triggered, this, [ this ]() {
-        QTimer::singleShot( 20, this,[ this ]() { screenShot( HARDCOPY, true ); } );
-    } );
-    ui->menuExport->addAction( action );
-
-    ui->menuExport->addSeparator();
-
-    action = new QAction( QIcon( iconPath + "save_as.svg" ), tr( "Save Screenshot As .." ), this );
-    action->setObjectName( "saveWindowImage" );
-    action->setToolTip( tr( "Make a screenshot of the program window and define the storage location" ) );
-    connect( action, &QAction::triggered, this, [ this ]() { screenShot( SCREENSHOT ); } );
-    ui->menuExport->addAction( action );
-
-    action = new QAction( QIcon( iconPath + "save_as.svg" ), tr( "Save Hardcopy As .." ), this );
-    action->setObjectName( "savePlotImage" );
-    action->setToolTip( tr( "Make a (printable) hardcopy of the display and define the storage location" ) );
-    connect( action, &QAction::triggered, this, [ this ]() {
-        QTimer::singleShot( 20, this,[ this ]() { screenShot( HARDCOPY ); } );
-    } );
-    ui->menuExport->addAction( action );
-
-    action = new QAction( QIcon( iconPath + "print.svg" ), tr( "&Print Screen .." ), this );
-    action->setObjectName( "printPlot" );
-    action->setToolTip( tr( "Send the hardcopy to a printer" ) );
-    connect( action, &QAction::triggered, this, [ this ]() {
-        QTimer::singleShot( 20, this,[ this ]() { screenShot( PRINTER ); } );
-    } );
-    ui->menuExport->addAction( action );
-
-    ui->menuExport->addSeparator();
-
-    for ( auto *exporter : *exporterRegistry ) {
-        action = new QAction( QIcon( iconPath + "exporter.svg" ), exporter->name(), this );
-        action->setToolTip( tr( "Export captured data in %1 format for further processing" ).arg( exporter->format() ) );
-        action->setCheckable( exporter->type() == ExporterInterface::Type::ContinuousExport );
-        connect( action, &QAction::triggered, exporterRegistry, [ exporter, exporterRegistry ]( bool checked ) {
-            exporterRegistry->setExporterEnabled( exporter,
-                                                  exporter->type() == ExporterInterface::Type::ContinuousExport ? checked : true );
-        } );
-        ui->menuExport->addAction( action );
-    }
-
-    if ( dsoSettings->scope.toolTipVisible ) {
-        ui->menuFile->setToolTipsVisible( true );
-        ui->menuExport->setToolTipsVisible( true );
-        ui->menuView->setToolTipsVisible( true );
-        ui->menuOscilloscope->setToolTipsVisible( true );
-        ui->menuHelp->setToolTipsVisible( true );
-    }
 
     DsoSettingsScope *scope = &( dsoSettings->scope );
     const Dso::ControlSpecification *spec = dsoControl->getModel()->spec();
@@ -222,7 +106,9 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     instrumentShell =
         new InstrumentShell( scope, &dsoSettings->view, spec, dsoSettings->deviceName, !dsoControl->getDevice()->isRealHW(), this );
     setCentralWidget( instrumentShell );
-    ui->toolBar->setVisible( false );
+    lastSaveAsDir = QStandardPaths::writableLocation( QStandardPaths::PicturesLocation );
+    if ( lastSaveAsDir.isEmpty() )
+        lastSaveAsDir = QDir::homePath();
     statusBar()->setSizeGripEnabled( false );
     statusBar()->setFixedHeight( 0 );
 
@@ -278,6 +164,16 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
                 instrumentShell->showMessage( tr( "Invalid command" ), 3000 );
         } );
 
+        QMenu *deviceMenu = InstrumentUi::popupMenu( this );
+        QAction *identity = deviceMenu->addAction( tr( "%1 · serial %2 · FW %3" )
+                                                       .arg( dsoControl->getModel()->name, dsoSettings->deviceID )
+                                                       .arg( dsoControl->getDevice()->getFwVersion(), 4, 16, QChar( '0' ) ) );
+        identity->setEnabled( false );
+        deviceMenu->addSeparator();
+        deviceMenu->addAction( ui->actionCalibrateOffset );
+        deviceMenu->addAction( ui->actionManualCommand );
+        instrumentShell->setDeviceMenu( deviceMenu );
+
     } else { // do not show these actions
         ui->actionCalibrateOffset->setVisible( false );
         ui->actionManualCommand->setVisible( false );
@@ -295,21 +191,14 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     } );
 
     // Started/stopped signals from oscilloscope
-    connect( dsoControl, &HantekDsoControl::showSamplingStatus, this, [ this ]( bool enabled ) {
-        QSignalBlocker blocker( ui->actionSampling );
-        if ( enabled ) {
-            ui->actionSampling->setIcon( iconPause );
-            ui->actionSampling->setText( tr( "Stop" ) );
-            ui->actionSampling->setStatusTip( tr( "Stop the oscilloscope" ) );
-        } else {
-            ui->actionSampling->setIcon( iconPlay );
-            ui->actionSampling->setText( tr( "Start" ) );
-            ui->actionSampling->setStatusTip( tr( "Start the oscilloscope" ) );
-        }
-        ui->actionSampling->setChecked( enabled );
-    } );
-    connect( ui->actionSampling, &QAction::triggered, this, [ this, dsoControl ]( bool checked ) {
-        if ( checked && resumeModeAfterSingle && dsoSettings->scope.trigger.mode == Dso::TriggerMode::SINGLE ) {
+    auto showRunState = [ this ]( bool running ) {
+        ui->actionSampling->setIcon( menuIcon( running ? "pause" : "play" ) );
+        ui->actionSampling->setText( running ? tr( "&Stop" ) : tr( "&Run" ) );
+    };
+    connect( dsoControl, &HantekDsoControl::showSamplingStatus, this, showRunState );
+    connect( ui->actionSampling, &QAction::triggered, this, [ this, dsoControl ] {
+        const bool run = !instrumentShell->isSampling();
+        if ( run && resumeModeAfterSingle && dsoSettings->scope.trigger.mode == Dso::TriggerMode::SINGLE ) {
             const Dso::TriggerMode mode = *resumeModeAfterSingle;
             resumeModeAfterSingle.reset();
             dsoSettings->scope.trigger.mode = mode;
@@ -319,19 +208,18 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
             return;
         }
         QMetaObject::invokeMethod(
-            dsoControl, [ dsoControl, checked ] { dsoControl->enableSamplingUI( checked ); }, Qt::QueuedConnection );
+            dsoControl, [ dsoControl, run ] { dsoControl->enableSamplingUI( run ); }, Qt::QueuedConnection );
     } );
-    ui->actionSampling->setChecked( dsoControl->isSamplingUI() );
+    showRunState( dsoControl->isSamplingUI() );
 
     connect( ui->actionRefresh, &QAction::triggered, dsoControl, &HantekDsoControl::restartSampling );
+    ui->actionRefresh->setVisible( false );
 
 
     auto *inspector = instrumentShell->inspectorPanel();
     auto *canvas = instrumentShell->canvas();
     connect( dsoControl, &HantekDsoControl::samplerateSet, inspector,
              [ inspector ]( int, const QList< double > &steps ) { inspector->setSamplerateSteps( steps ); } );
-    connect( instrumentShell, &InstrumentShell::viewModeChanged, this,
-             [ this ]( int mode ) { ui->actionHistogram->setEnabled( mode == 0 ); } );
     inspector->setWindowFunction( dsoSettings->analysis.spectrumWindow );
     connect( inspector, &Inspector::windowFunctionChanged, this,
              [ this ]( Dso::WindowFunction window ) { dsoSettings->analysis.spectrumWindow = window; } );
@@ -393,67 +281,28 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     connect( instrumentShell, &InstrumentShell::timebaseSelected, this, timebaseSelected );
     connect( inspector, &Inspector::samplerateChanged, dsoControl, &HantekDsoControl::setSamplerate );
     connect( dsoControl, &HantekDsoControl::samplerateCalculated, instrumentShell, &InstrumentShell::setSamplerate );
-    connect( instrumentShell, &InstrumentShell::cursorsToggled, ui->actionMeasure, &QAction::setChecked );
-    connect( ui->actionMeasure, &QAction::toggled, instrumentShell, [ this ]( bool on ) {
-        if ( dsoSettings->view.cursorsVisible != on )
-            instrumentShell->setCursors( on );
-        instrumentShell->canvas()->update();
-    } );
-    connect( ui->actionZoom, &QAction::toggled, instrumentShell, [ this ]( bool on ) {
-        dsoSettings->view.zoom = on;
-        instrumentShell->syncSettings();
-    } );
-    connect( ui->actionPhosphor, &QAction::toggled, canvas, [ canvas ] { canvas->update(); } );
-    connect( ui->actionHistogram, &QAction::toggled, canvas, [ canvas ] { canvas->update(); } );
     connect( instrumentShell, &InstrumentShell::settingsRequested, ui->actionSettings, &QAction::trigger );
     auto *exportPopup = InstrumentUi::popupMenu( this );
-    QAction *svgExport = new QAction( InstrumentUi::vectorIcon( "file" ), tr( "Vector plot…	SVG" ), this );
-    ui->menuExport->insertAction( ui->menuExport->actions().first(), svgExport );
-    connect( svgExport, &QAction::triggered, this, [ this, canvas ] {
-        QString path = QFileDialog::getSaveFileName( this, tr( "Export vector plot" ), "OpenHantek.svg",
-                                                     tr( "Scalable vector graphics (*.svg)" ) );
-        if ( path.isEmpty() )
-            return;
-        if ( !path.endsWith( ".svg", Qt::CaseInsensitive ) )
-            path += ".svg";
-        if ( !canvas->exportSvg( path ) )
-            QMessageBox::warning( this, tr( "Export failed" ), tr( "Could not write the selected file." ) );
-    } );
-    exportPopup->addAction( svgExport );
-    auto addImageAction = [ & ]( const char *id, const QString &title, const QString &icon ) {
-        auto *original = findChild< QAction * >( id );
-        auto *entry = exportPopup->addAction( InstrumentUi::vectorIcon( icon ), title );
-        connect( entry, &QAction::triggered, original, &QAction::trigger );
-    };
-    addImageAction( "savePlotImage", tr( "Plot image…\tPNG / PDF" ), "image" );
-    addImageAction( "saveWindowImage", tr( "Window image…\tPNG / PDF" ), "panel" );
+    auto *svgExport = exportPopup->addAction( InstrumentUi::vectorIcon( "file" ), tr( "Vector plot…\tSVG" ) );
+    auto *plotImage = exportPopup->addAction( InstrumentUi::vectorIcon( "image" ), tr( "Plot image…\tPNG / PDF" ) );
+    auto *windowImage = exportPopup->addAction( InstrumentUi::vectorIcon( "panel" ), tr( "Window image…\tPNG / PDF" ) );
     exportPopup->addSeparator();
     auto *csv = exportPopup->addAction( InstrumentUi::vectorIcon( "table" ), tr( "Capture data…\tCSV" ) );
     auto *json = exportPopup->addAction( InstrumentUi::vectorIcon( "code" ), tr( "Capture data…\tJSON" ) );
-    connect( csv, &QAction::triggered, this, [ this, canvas ] {
-        if ( !canvas->data() )
-            return;
-        ExporterCSV snapshot;
-        snapshot.create( this->exporterRegistry );
-        snapshot.samples( canvas->data() );
-        snapshot.save();
-    } );
-    connect( json, &QAction::triggered, this, [ this, canvas ] {
-        if ( !canvas->data() )
-            return;
-        ExporterJSON snapshot;
-        snapshot.create( this->exporterRegistry );
-        snapshot.samples( canvas->data() );
-        snapshot.save();
-    } );
+    exportPopup->addSeparator();
+    auto *print = exportPopup->addAction( InstrumentUi::vectorIcon( "print" ), tr( "Print plot…" ) );
+    connect( svgExport, &QAction::triggered, this, &MainWindow::exportSvg );
+    connect( plotImage, &QAction::triggered, this, [ this ] { screenShot( HARDCOPY ); } );
+    connect( windowImage, &QAction::triggered, this, [ this ] { screenShot( SCREENSHOT ); } );
+    connect( csv, &QAction::triggered, this, [ this ] { exportData( false ); } );
+    connect( json, &QAction::triggered, this, [ this ] { exportData( true ); } );
+    connect( print, &QAction::triggered, this, [ this ] { screenShot( PRINTER ); } );
     connect( exportPopup, &QMenu::aboutToShow, this, [ canvas, csv, json, svgExport ] {
         const bool ready = bool( canvas->data() );
         csv->setEnabled( ready );
         json->setEnabled( ready );
         svgExport->setEnabled( ready );
     } );
-    exportPopup->addSeparator();
-    addImageAction( "printPlot", tr( "Print plot…" ), "print" );
     instrumentShell->setExportMenu( exportPopup );
     connect( instrumentShell, &InstrumentShell::autoSetupRequested, this,
              [ this, dsoControl, scope, spec, canvas, timebaseSelected ] {
@@ -563,59 +412,17 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
         dsoSettings->mainWindowState = saveState();
 
         DsoConfigDialog *configDialog = new DsoConfigDialog( dsoSettings, this );
+        configDialog->addPage( tr( "MCP server" ), "code", tr( "Let Claude Code and other MCP clients read and drive the oscilloscope." ),
+                               buildMcpPage() );
         connect( configDialog, &DsoConfigDialog::appearancePreview, instrumentShell, &InstrumentShell::setDarkMode );
         connect( configDialog, &DsoConfigDialog::settingsApplied, instrumentShell, &InstrumentShell::syncSettings );
         connect( configDialog, &DsoConfigDialog::settingsApplied, this, [ this ] {
             instrumentShell->inspectorPanel()->setWindowFunction( dsoSettings->analysis.spectrumWindow );
+            syncMenuChecks();
         } );
         configDialog->setModal( true );
         configDialog->show();
     } );
-
-    connect( ui->actionPhosphor, &QAction::toggled, this, [ this ]( bool enabled ) {
-        dsoSettings->view.digitalPhosphor = enabled;
-
-        if ( dsoSettings->view.digitalPhosphor )
-            ui->actionPhosphor->setStatusTip( tr( "Disable fading of previous graphs" ) );
-        else
-            ui->actionPhosphor->setStatusTip( tr( "Enable fading of previous graphs" ) );
-    } );
-    ui->actionPhosphor->setChecked( dsoSettings->view.digitalPhosphor );
-
-    connect( ui->actionHistogram, &QAction::toggled, this, [ this ]( bool enabled ) {
-        dsoSettings->scope.histogram = enabled;
-
-        if ( dsoSettings->scope.histogram )
-            ui->actionHistogram->setStatusTip( tr( "Hide histogram" ) );
-        else
-            ui->actionHistogram->setStatusTip( tr( "Show histogram" ) );
-    } );
-    ui->actionHistogram->setChecked( dsoSettings->scope.histogram );
-    ui->actionHistogram->setEnabled( dsoSettings->view.viewMode == 0 );
-
-    connect( ui->actionZoom, &QAction::toggled, this, [ this ]( bool enabled ) {
-        dsoSettings->view.zoom = enabled;
-
-        if ( dsoSettings->view.zoom )
-            ui->actionZoom->setStatusTip( tr( "Hide magnified scope" ) );
-        else
-            ui->actionZoom->setStatusTip( tr( "Show magnified scope" ) );
-
-        instrumentShell->canvas()->refreshHandles();
-    } );
-    ui->actionZoom->setChecked( dsoSettings->view.zoom );
-
-    connect( ui->actionMeasure, &QAction::toggled, this, [ this ]( bool enabled ) {
-        dsoSettings->view.cursorsVisible = enabled;
-
-        if ( dsoSettings->view.cursorsVisible )
-            ui->actionMeasure->setStatusTip( tr( "Hide measurements" ) );
-        else
-            ui->actionMeasure->setStatusTip( tr( "Show measurements" ) );
-
-        instrumentShell->setCursors( enabled );
-    } );
-    ui->actionMeasure->setChecked( dsoSettings->view.cursorsVisible );
 
     connect( ui->actionUserManual, &QAction::triggered, this, [ this ]() { openDocument( UserManualName ); } );
 
@@ -656,6 +463,304 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
 
     instrumentShell->setTimebase( dsoSettings->scope.horizontal.timebase );
     instrumentShell->updateChannelChrome();
+    setupMenus();
+    setupMcp( spec );
+}
+
+
+void MainWindow::setupMenus() {
+    InstrumentShell *shell = instrumentShell;
+    ScopeCanvas *canvas = shell->canvas();
+    const QList< QPair< QAction *, const char * > > icons = {
+        { ui->actionOpen, "folder" },
+        { ui->actionSave, "save" },
+        { ui->actionSettings, "sliders" },
+        { ui->actionViewScope, "wave" },
+        { ui->actionViewSpectrum, "spectrum" },
+        { ui->actionViewXY, "xy" },
+        { ui->actionTimeCursors, "cursor" },
+        { ui->actionLevelCursors, "level" },
+        { ui->actionZoom, "zoom" },
+        { ui->actionGrid, "grid" },
+        { ui->actionPhosphor, "glow" },
+        { ui->actionHistogram, "histogram" },
+        { ui->actionInspector, "panel" },
+        { ui->actionDarkMode, "moon" },
+        { ui->actionSingle, "single" },
+        { ui->actionAutoSetup, "auto" },
+        { ui->actionRefresh, "reset" },
+        { ui->actionTimebaseShorter, "minus" },
+        { ui->actionTimebaseLonger, "plus" },
+        { ui->actionManualCommand, "code" },
+        { ui->actionShortcuts, "help" },
+        { ui->actionUserManual, "book" },
+        { ui->actionACmodification, "book" },
+        { ui->actionFrequencyGeneratorModification, "book" },
+    };
+    for ( const auto &[ action, name ] : icons )
+        action->setIcon( menuIcon( name ) );
+
+    auto addExport = [ this ]( const char *icon, const QString &text, const QKeySequence &key, auto handler ) {
+        QAction *action = ui->menuExport->addAction( menuIcon( icon ), text );
+        action->setMenuRole( QAction::NoRole );
+        action->setShortcut( key );
+        connect( action, &QAction::triggered, this, handler );
+        return action;
+    };
+    QAction *svg = addExport( "file", tr( "Plot as &SVG…" ), QKeySequence(), [ this ] { exportSvg(); } );
+    addExport( "image", tr( "Plot as &Image…" ), QKeySequence( tr( "Ctrl+E" ) ), [ this ] { screenShot( HARDCOPY ); } );
+    addExport( "panel", tr( "&Window as Image…" ), QKeySequence(), [ this ] { screenShot( SCREENSHOT ); } );
+    ui->menuExport->addSeparator();
+    QAction *csv = addExport( "table", tr( "Capture as &CSV…" ), QKeySequence(), [ this ] { exportData( false ); } );
+    QAction *json = addExport( "code", tr( "Capture as &JSON…" ), QKeySequence(), [ this ] { exportData( true ); } );
+    ui->menuExport->addSeparator();
+    addExport( "camera", tr( "&Quick Save Plot Image" ), QKeySequence( tr( "Ctrl+Shift+E" ) ), [ this ] { quickSavePlot(); } );
+    ui->menuExport->addSeparator();
+    addExport( "print", tr( "&Print Plot…" ), QKeySequence( QKeySequence::Print ), [ this ] { screenShot( PRINTER ); } );
+    connect( ui->menuExport, &QMenu::aboutToShow, this, [ canvas, svg, csv, json ] {
+        const bool ready = bool( canvas->data() );
+        svg->setEnabled( ready );
+        csv->setEnabled( ready );
+        json->setEnabled( ready );
+    } );
+
+    auto *viewModes = new QActionGroup( this );
+    const QList< QAction * > modes = { ui->actionViewScope, ui->actionViewSpectrum, ui->actionViewXY };
+    for ( int mode = 0; mode < modes.size(); ++mode ) {
+        viewModes->addAction( modes[ mode ] );
+        connect( modes[ mode ], &QAction::triggered, shell, [ shell, mode ] { shell->setViewMode( mode ); } );
+    }
+    connect( shell, &InstrumentShell::viewModeChanged, this, &MainWindow::syncMenuChecks );
+    connect( ui->actionTimeCursors, &QAction::triggered, shell, &InstrumentShell::setCursors );
+    connect( shell, &InstrumentShell::cursorsToggled, ui->actionTimeCursors, &QAction::setChecked );
+    connect( ui->actionLevelCursors, &QAction::triggered, shell, &InstrumentShell::setVoltageCursors );
+    connect( shell, &InstrumentShell::voltageCursorsToggled, ui->actionLevelCursors, &QAction::setChecked );
+    connect( ui->actionZoom, &QAction::triggered, shell, &InstrumentShell::setZoom );
+    connect( shell, &InstrumentShell::zoomToggled, ui->actionZoom, &QAction::setChecked );
+    connect( ui->actionGrid, &QAction::triggered, shell, &InstrumentShell::setGridVisible );
+    connect( shell, &InstrumentShell::gridToggled, ui->actionGrid, &QAction::setChecked );
+    connect( ui->actionInspector, &QAction::triggered, shell, &InstrumentShell::setInspectorVisible );
+    connect( shell, &InstrumentShell::inspectorToggled, ui->actionInspector, &QAction::setChecked );
+    connect( ui->actionDarkMode, &QAction::triggered, shell, &InstrumentShell::setDarkMode );
+    connect( shell, &InstrumentShell::darkModeChanged, ui->actionDarkMode, &QAction::setChecked );
+    connect( ui->actionPhosphor, &QAction::triggered, this, [ this, canvas ]( bool on ) {
+        dsoSettings->view.digitalPhosphor = on;
+        canvas->refreshHandles();
+    } );
+    connect( ui->actionHistogram, &QAction::triggered, this, [ this, canvas ]( bool on ) {
+        dsoSettings->scope.histogram = on;
+        canvas->update();
+    } );
+    connect( this, &MainWindow::settingsLoaded, this, &MainWindow::syncMenuChecks );
+    connect( shell, &InstrumentShell::displayOptionsChanged, this, &MainWindow::syncMenuChecks );
+
+    connect( ui->actionSingle, &QAction::triggered, shell, &InstrumentShell::requestSingle );
+    connect( ui->actionAutoSetup, &QAction::triggered, shell, &InstrumentShell::requestAutoSetup );
+    connect( ui->actionTimebaseShorter, &QAction::triggered, shell, [ shell ] { shell->stepTimebase( -1 ); } );
+    ui->actionTimebaseLonger->setShortcuts( { QKeySequence( Qt::Key_Plus ), QKeySequence( Qt::Key_Equal ) } );
+    connect( ui->actionTimebaseLonger, &QAction::triggered, shell, [ shell ] { shell->stepTimebase( 1 ); } );
+
+    ui->actionShortcuts->setShortcuts( QKeySequence::HelpContents );
+    connect( ui->actionShortcuts, &QAction::triggered, shell, &InstrumentShell::showShortcuts );
+
+    addActions( { ui->actionSampling, ui->actionSingle, ui->actionAutoSetup, ui->actionRefresh, ui->actionTimebaseShorter,
+                  ui->actionTimebaseLonger, ui->actionViewScope, ui->actionViewSpectrum, ui->actionViewXY,
+                  ui->actionTimeCursors, ui->actionLevelCursors, ui->actionZoom, ui->actionGrid, ui->actionPhosphor,
+                  ui->actionHistogram, ui->actionInspector } );
+    deviceCommandActions << ui->actionSingle << ui->actionAutoSetup;
+    syncMenuChecks();
+}
+
+
+void MainWindow::syncMenuChecks() {
+    const DsoSettingsView &view = dsoSettings->view;
+    const int mode = std::clamp( view.viewMode, 0, 2 );
+    const QList< QAction * > modes = { ui->actionViewScope, ui->actionViewSpectrum, ui->actionViewXY };
+    modes[ mode ]->setChecked( true );
+    ui->actionTimeCursors->setEnabled( mode != 2 );
+    ui->actionLevelCursors->setEnabled( mode != 2 );
+    ui->actionZoom->setEnabled( mode == 0 );
+    ui->actionHistogram->setEnabled( mode == 0 );
+    ui->actionTimeCursors->setChecked( view.cursorsVisible );
+    ui->actionLevelCursors->setChecked( view.voltageCursorsVisible );
+    ui->actionZoom->setChecked( view.zoom );
+    ui->actionGrid->setChecked( view.gridVisible );
+    ui->actionPhosphor->setChecked( view.digitalPhosphor );
+    ui->actionHistogram->setChecked( dsoSettings->scope.histogram );
+    ui->actionInspector->setChecked( view.inspectorVisible );
+    ui->actionDarkMode->setChecked( instrumentTheme().dark );
+}
+
+
+void MainWindow::exportSvg() {
+    QString path = QFileDialog::getSaveFileName( this, tr( "Export vector plot" ), QDir( lastSaveAsDir ).filePath( "OpenHantek.svg" ),
+                                                 tr( "Scalable vector graphics (*.svg)" ) );
+    if ( path.isEmpty() )
+        return;
+    if ( !path.endsWith( ".svg", Qt::CaseInsensitive ) )
+        path += ".svg";
+    lastSaveAsDir = QFileInfo( path ).absolutePath();
+    if ( !instrumentShell->canvas()->exportSvg( path ) )
+        QMessageBox::warning( this, tr( "Export failed" ),
+                              tr( "%1 could not be written." ).arg( QDir::toNativeSeparators( path ) ) );
+}
+
+
+void MainWindow::exportData( bool json ) {
+    const auto data = instrumentShell->canvas()->data();
+    if ( !data ) {
+        instrumentShell->showMessage( tr( "Nothing captured yet" ), 3000 );
+        return;
+    }
+    ExporterCSV csv;
+    ExporterJSON jsonExporter;
+    ExporterInterface &snapshot = json ? static_cast< ExporterInterface & >( jsonExporter ) : csv;
+    snapshot.create( exporterRegistry );
+    snapshot.samples( data );
+    snapshot.save();
+}
+
+
+void MainWindow::quickSavePlot() {
+    QDir dir( QStandardPaths::writableLocation( QStandardPaths::PicturesLocation ) );
+    if ( dir.path().isEmpty() || dir.path() == "." )
+        dir = QDir::home();
+    if ( !dir.mkpath( "OpenHantek" ) || !dir.cd( "OpenHantek" ) ) {
+        QMessageBox::warning( this, tr( "Quick save" ),
+                              tr( "The folder %1 could not be created." ).arg( QDir::toNativeSeparators( dir.filePath( "OpenHantek" ) ) ) );
+        return;
+    }
+    screenShot( HARDCOPY, dir.absolutePath() );
+}
+
+
+void MainWindow::setupMcp( const Dso::ControlSpecification *spec ) {
+    mcpServer = new McpServer( this );
+    mcpServer->setServerVersion( QString::fromLatin1( VERSION ) );
+    mcpServer->setInstructions( scopeToolInstructions() );
+    registerScopeTools( mcpServer, { instrumentShell, &dsoSettings->scope, &dsoSettings->view, spec, dsoSettings->deviceName } );
+
+    QSettings global;
+    QString token = global.value( "mcp/token" ).toString();
+    if ( token.size() < 32 ) {
+        token.clear();
+        for ( int i = 0; i < 4; ++i )
+            token += QString::number( QRandomGenerator::system()->generate(), 16 ).rightJustified( 8, '0' );
+        global.setValue( "mcp/token", token );
+    }
+    mcpServer->setToken( token );
+    mcpPort = quint16( std::clamp( global.value( "mcp/port", 47321 ).toInt(), 1024, 65535 ) );
+
+    if ( global.value( "mcp/enabled", false ).toBool() )
+        setMcpEnabled( true, false );
+}
+
+
+void MainWindow::copyMcpCommand() {
+    const QString endpoint = QStringLiteral( "http://127.0.0.1:%1/mcp" ).arg( mcpServer->isListening() ? mcpServer->port() : mcpPort );
+    QGuiApplication::clipboard()->setText(
+        QStringLiteral( "claude mcp add --transport http openhantek %1 --header \"Authorization: Bearer %2\"" )
+            .arg( endpoint, mcpServer->accessToken() ) );
+    instrumentShell->showMessage( mcpServer->isListening()
+                                      ? tr( "Copied; run it in a terminal to add this oscilloscope to Claude Code" )
+                                      : tr( "Copied; also enable the MCP server, or Claude Code cannot connect" ),
+                                  6000 );
+}
+
+
+QWidget *MainWindow::buildMcpPage() {
+    auto *page = new QWidget();
+    auto *layout = new QVBoxLayout( page );
+    layout->setContentsMargins( 0, 0, 0, 0 );
+    layout->setSpacing( 16 );
+
+    auto *serverBox = new QGroupBox( tr( "Server" ) );
+    auto *box = new QGridLayout( serverBox );
+    box->setHorizontalSpacing( 14 );
+    box->setVerticalSpacing( 12 );
+    box->setColumnStretch( 1, 1 );
+    auto *enable = new QCheckBox( tr( "Enable the MCP server" ) );
+    enable->setObjectName( "mcpEnabled" );
+    box->addWidget( enable, 0, 0, 1, 3 );
+    auto *explanation = InstrumentUi::label( tr( "Claude Code and other MCP clients can then read measurements and waveforms, change "
+                                                 "the setup, and switch the view or zoom so you see what they found." ),
+                                             "settingsHint" );
+    explanation->setWordWrap( true );
+    box->addWidget( explanation, 1, 0, 1, 3 );
+    box->addWidget( InstrumentUi::label( tr( "Status" ), "smallLabel" ), 2, 0 );
+    auto *status = InstrumentUi::label( QString(), "monoValue" );
+    status->setAccessibleName( tr( "MCP server status" ) );
+    box->addWidget( status, 2, 1, 1, 2 );
+    box->addWidget( InstrumentUi::label( tr( "Port" ), "smallLabel" ), 3, 0 );
+    auto *port = new QSpinBox();
+    port->setAccessibleName( tr( "MCP port" ) );
+    port->setRange( 1024, 65535 );
+    port->setValue( mcpPort );
+    port->setFixedWidth( 110 );
+    box->addWidget( port, 3, 1, Qt::AlignLeft );
+    box->addWidget( InstrumentUi::label( tr( "Address" ), "smallLabel" ), 4, 0 );
+    auto *address = InstrumentUi::label( QString(), "monoValue" );
+    address->setTextInteractionFlags( Qt::TextSelectableByMouse );
+    box->addWidget( address, 4, 1 );
+    auto *copy = new QPushButton( tr( "Copy Claude Code command" ) );
+    copy->setObjectName( "mcpCopyCommand" );
+    box->addWidget( copy, 5, 0, 1, 3, Qt::AlignLeft );
+    auto *note = InstrumentUi::label( tr( "Listens on 127.0.0.1 only. Every request must carry this app's access token, which "
+                                          "the copied command includes. Changes on this page apply immediately." ),
+                                      "settingsHint" );
+    note->setWordWrap( true );
+    box->addWidget( note, 6, 0, 1, 3 );
+    layout->addWidget( serverBox );
+    layout->addStretch();
+
+    auto refresh = [ this, enable, status, address ] {
+        QSignalBlocker blocker( enable );
+        enable->setChecked( mcpServer->isListening() );
+        status->setText( mcpServer->isListening() ? tr( "Listening" ) : tr( "Off" ) );
+        address->setText( QStringLiteral( "http://127.0.0.1:%1/mcp" ).arg( mcpServer->isListening() ? mcpServer->port() : mcpPort ) );
+    };
+    refresh();
+    connect( mcpServer, &McpServer::listeningChanged, page, refresh );
+    connect( enable, &QCheckBox::toggled, page, [ this, refresh ]( bool on ) {
+        setMcpEnabled( on, true );
+        refresh();
+    } );
+    connect( port, &QSpinBox::editingFinished, page, [ this, port, refresh ] {
+        if ( quint16( port->value() ) == mcpPort )
+            return;
+        mcpPort = quint16( port->value() );
+        QSettings().setValue( "mcp/port", int( mcpPort ) );
+        if ( mcpServer->isListening() ) {
+            mcpServer->close();
+            setMcpEnabled( true, false );
+        }
+        refresh();
+    } );
+    connect( copy, &QPushButton::clicked, this, &MainWindow::copyMcpCommand );
+    return page;
+}
+
+
+void MainWindow::setMcpEnabled( bool enabled, bool remember ) {
+    if ( enabled && !mcpServer->isListening() && !mcpServer->listen( mcpPort ) ) {
+        instrumentShell->showMessage( tr( "MCP server could not listen on port %1: %2" ).arg( mcpPort ).arg( mcpServer->errorString() ),
+                                      8000 );
+        return;
+    }
+    if ( !enabled )
+        mcpServer->close();
+    if ( remember )
+        QSettings().setValue( "mcp/enabled", enabled );
+    if ( enabled )
+        instrumentShell->showMessage( tr( "MCP server listening at %1" ).arg( mcpServer->endpoint() ), 5000 );
+}
+
+
+void MainWindow::startMcpServer( quint16 port ) {
+    mcpPort = port;
+    if ( mcpServer->isListening() )
+        mcpServer->close();
+    setMcpEnabled( true, false );
 }
 
 
@@ -693,13 +798,10 @@ void MainWindow::deviceConnectionStateChanged( DeviceConnectionState state, cons
     setDeviceCommandUiEnabled( available );
 
     if ( !available ) {
-        QSignalBlocker samplingBlocker( ui->actionSampling );
         QSignalBlocker calibrationBlocker( ui->actionCalibrateOffset );
         QSignalBlocker manualCommandBlocker( ui->actionManualCommand );
-        ui->actionSampling->setChecked( false );
-        ui->actionSampling->setIcon( iconPlay );
-        ui->actionSampling->setText( tr( "Start" ) );
-        ui->actionSampling->setStatusTip( tr( "Oscilloscope unavailable" ) );
+        ui->actionSampling->setIcon( menuIcon( "play" ) );
+        ui->actionSampling->setText( tr( "&Run" ) );
         ui->actionCalibrateOffset->setChecked( false );
         ui->actionManualCommand->setChecked( false );
         if ( commandEdit )
@@ -730,10 +832,9 @@ void MainWindow::setDeviceCommandUiEnabled( bool enabled ) {
 // ... or a printable hardcopy (type == HARDCOPY) from the scope widget only ...
 // ... with printer colors and scaled to double height for zoomed screens ...
 // ... or send this hardcopy directly to the printer (type == PRINTER).
-// autoSafe == true -> do not ask for filename, save as PNG with default name into active directory
-void MainWindow::screenShot( screenshotType_t screenshotType, bool autoSafe ) {
+void MainWindow::screenShot( screenshotType_t screenshotType, const QString &autoSaveDir ) {
     if ( dsoSettings->scope.verboseLevel > 2 )
-        qDebug() << "  MainWindow::screenShot()" << screenshotType << autoSafe;
+        qDebug() << "  MainWindow::screenShot()" << screenshotType << autoSaveDir;
     QWidget *activeWindow =
         screenshotType == SCREENSHOT ? static_cast< QWidget * >( this ) : static_cast< QWidget * >( instrumentShell->canvas() );
     QPixmap screenshot( activeWindow->size() ); // prepare a pixmap with the correct size
@@ -753,7 +854,7 @@ void MainWindow::screenShot( screenshotType_t screenshotType, bool autoSafe ) {
     QDateTime now = QDateTime::currentDateTime();
     QString docName = now.toString( tr( "yyyy-MM-dd hh:mm:ss" ) );
     QString fileName = now.toString( tr( "yyyyMMdd_hhmmss" ) );
-    fileName = QDir( lastSaveAsDir ).absoluteFilePath( fileName );
+    fileName = QDir( autoSaveDir.isEmpty() ? lastSaveAsDir : autoSaveDir ).absoluteFilePath( "OpenHantek_" + fileName );
     statusBar()->showMessage( docName ); // show date in bottom line
 
     activeWindow->render( &screenshot ); // take the screenshot
@@ -776,13 +877,18 @@ void MainWindow::screenShot( screenshotType_t screenshotType, bool autoSafe ) {
 
     if ( screenshotType != PRINTER ) { // save under filename
         QStringList filters;
-        fileName += ".png";
-        if ( autoSafe ) { // save under default name as PNG without asking
-            if ( !screenshot.save( fileName ) )
+        if ( !autoSaveDir.isEmpty() ) {
+            QString target = fileName + ".png";
+            for ( int copy = 2; QFileInfo::exists( target ); ++copy )
+                target = QStringLiteral( "%1_%2.png" ).arg( fileName ).arg( copy );
+            if ( screenshot.save( target ) )
+                instrumentShell->showMessage( tr( "Saved %1" ).arg( QDir::toNativeSeparators( target ) ), 6000 );
+            else
                 QMessageBox::critical( this, QCoreApplication::applicationName(),
-                                       tr( "Write error\n%1" ).arg( QFileInfo{ fileName }.absoluteFilePath() ) );
+                                       tr( "Write error\n%1" ).arg( QDir::toNativeSeparators( target ) ) );
             return;
         }
+        fileName += ".png";
         filters << tr( "Image (*.png *.jpg)" ) << tr( "Portable Document Format (*.pdf)" );
         QFileDialog fileDialog( this, tr( "Save Screenshot" ), fileName, filters.join( ";;" ) );
         fileDialog.setDefaultSuffix( "png" );

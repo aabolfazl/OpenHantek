@@ -3,9 +3,13 @@
 #include "deviceslistmodel.h"
 #include "dsomodel.h"
 #include "usb/finddevices.h"
+#include "ui/instrumenttheme.h"
 #include "usb/uploadFirmware.h"
 #include <QColor>
 #include <QDebug>
+#include <QIcon>
+#include <QPainter>
+#include <QPixmap>
 
 DevicesListModel::DevicesListModel( FindDevices *findDevices, int verboseLevel )
     : findDevices( findDevices ), verboseLevel( verboseLevel ) {}
@@ -51,12 +55,26 @@ QVariant DevicesListModel::data( const QModelIndex &index, int role ) const {
         }
     }
 
-    if ( role == Qt::BackgroundRole ) {
-        if ( entries[ row ].canConnect )
-            return QColor( Qt::darkGreen ).lighter();
-        else if ( entries[ row ].needFirmware )
-            return QColor( Qt::yellow ).lighter();
+    const DeviceListEntry &entry = entries[ row ];
+    const QColor state = entry.canConnect     ? instrumentTheme().green
+                         : entry.needFirmware ? instrumentTheme().yellow
+                                              : instrumentTheme().alert;
+    if ( role == Qt::DecorationRole && index.column() == 0 ) {
+        QPixmap dot( 20, 20 );
+        dot.fill( Qt::transparent );
+        QPainter painter( &dot );
+        painter.setRenderHint( QPainter::Antialiasing );
+        painter.setPen( Qt::NoPen );
+        painter.setBrush( state );
+        painter.drawEllipse( QRectF( 3, 3, 14, 14 ) );
+        return QIcon( dot );
     }
+    if ( role == Qt::ForegroundRole && index.column() == 1 )
+        return state;
+    if ( role == Qt::ToolTipRole && !entry.errorMessage.isEmpty() )
+        return entry.errorMessage;
+    if ( role == Qt::SizeHintRole )
+        return QSize( -1, 34 );
 
     return QVariant();
 }
@@ -64,9 +82,7 @@ QVariant DevicesListModel::data( const QModelIndex &index, int role ) const {
 void DevicesListModel::updateDeviceList() {
     beginResetModel();
     entries.clear();
-    endResetModel();
     const FindDevices::DeviceList *devices = findDevices->getDevices();
-    beginInsertRows( QModelIndex(), 0, int( devices->size() ) );
     for ( auto &i : *devices ) {
         DeviceListEntry entry;
         entry.name = i.second->getModel()->name;
@@ -92,5 +108,5 @@ void DevicesListModel::updateDeviceList() {
         }
         entries.push_back( entry );
     }
-    endInsertRows();
+    endResetModel();
 }

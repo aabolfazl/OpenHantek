@@ -3,11 +3,9 @@
 #pragma once
 
 #include "usb/scopedevice.h"
+#include <QCoreApplication>
 #include <QString>
 
-/**
- * Represents an entry in the {@link DevicesListModel}.
- */
 struct DeviceListEntry {
     UniqueUSBid id;
     QString name;
@@ -15,7 +13,8 @@ struct DeviceListEntry {
     bool needFirmware = false;
     QString errorMessage;
     QString getStatus() const {
-        return errorMessage.size() ? errorMessage
-                                   : ( canConnect ? "Ready" : ( needFirmware ? "Firmware upload" : "Cannot connect" ) );
+        return canConnect     ? QCoreApplication::translate( "DeviceListEntry", "Ready" )
+               : needFirmware ? QCoreApplication::translate( "DeviceListEntry", "Loading firmware…" )
+                              : QCoreApplication::translate( "DeviceListEntry", "Unavailable" );
     }
 };

@@ -49,8 +49,10 @@ class Segmented : public QWidget {
 namespace InstrumentUi {
 
 QFont monoFont( int pixelSize );
-QIcon vectorIcon( const QString &name );
+QIcon vectorIcon( const QString &name, int role = 0 );
 void setVectorIcon( QToolButton *button, const QString &name );
+QToolButton *iconButton( const QString &icon, const QString &toolTip, int size = 18 );
+QToolButton *pillButton( const QString &text, const QString &icon, const QString &toolTip, bool primary = false );
 void refreshVectorIcons( QWidget *root );
 QMenu *popupMenu( QWidget *parent );
 

@@ -13,6 +13,8 @@
 #include "usb/devicereconnectionsupervisor.h"
 
 class InstrumentShell;
+class McpServer;
+class QToolButton;
 
 class SpectrumGenerator;
 class HantekDsoControl;
@@ -35,6 +37,8 @@ class MainWindow : public QMainWindow {
                          QWidget *parent = nullptr );
     ~MainWindow() override;
     QElapsedTimer elapsedTime;
+    void startMcpServer( quint16 port );
+    McpServer *mcp() const { return mcpServer; }
 
   public slots:
     void showNewData( std::shared_ptr< PPresult > newData );
@@ -47,11 +51,20 @@ class MainWindow : public QMainWindow {
 
   private:
     Ui::MainWindow *ui;
-    QIcon iconPause;
-    QIcon iconPlay;
     QLineEdit *commandEdit = nullptr;
     QString lastSaveAsDir = "";
     std::optional< Dso::TriggerMode > resumeModeAfterSingle;
+    McpServer *mcpServer = nullptr;
+    quint16 mcpPort = 47321;
+    void setMcpEnabled( bool enabled, bool remember );
+    void setupMcp( const Dso::ControlSpecification *spec );
+    void copyMcpCommand();
+    QWidget *buildMcpPage();
+    void setupMenus();
+    void syncMenuChecks();
+    void exportSvg();
+    void exportData( bool json );
+    void quickSavePlot();
 
     // Central widget
     InstrumentShell *instrumentShell = nullptr;
@@ -63,7 +76,7 @@ class MainWindow : public QMainWindow {
     // Taking screenshots
     enum screenshotType_t { SCREENSHOT, HARDCOPY, PRINTER };
     screenshotType_t screenshotType;
-    void screenShot( screenshotType_t screenshotType = SCREENSHOT, bool autoSave = false );
+    void screenShot( screenshotType_t screenshotType = SCREENSHOT, const QString &autoSaveDir = QString() );
 
     bool openDocument( QString docName );
     void setDeviceCommandUiEnabled( bool enabled );

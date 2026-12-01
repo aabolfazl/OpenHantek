@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "hantekdso/controlspecification.h"
 #include "hantekdso/triggering.h"
+#include "mcp/mcpserver.h"
+#include "mcp/scopetools.h"
 #include "post/measurements.h"
 #include "post/ppresult.h"
 #include "scopesettings.h"
@@ -21,8 +23,11 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QWheelEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QSlider>
 #include <QTableWidget>
+#include <QTcpSocket>
 #include <QTemporaryFile>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -50,6 +55,76 @@ class WorkspaceTests : public QObject {
                 d->voltage.samples.push_back( std::sin( i * 1e-6 * d->frequency * 2 * M_PI - ( ch ? M_PI / 3 : 0 ) ) );
         }
         return result;
+    }
+    struct McpReply {
+        bool done = false;
+        int status = 0;
+        QJsonValue message;
+    };
+    static McpReply mcp( McpServer &server, const QJsonValue &message, const McpServer::Headers &headers = {},
+                         int timeoutMs = 5000 ) {
+        auto state = std::make_shared< McpReply >();
+        server.handleMessage( message, headers, [ state ]( int status, const QJsonObject &reply ) {
+            state->done = true;
+            state->status = status;
+            state->message = reply;
+        } );
+        QElapsedTimer clock;
+        clock.start();
+        while ( !state->done && clock.elapsed() < timeoutMs )
+            QTest::qWait( 5 );
+        return *state;
+    }
+    static QJsonObject rpcRequest( const QString &method, const QJsonObject &params = {}, int id = 1 ) {
+        return QJsonObject{ { "jsonrpc", "2.0" }, { "id", id }, { "method", method }, { "params", params } };
+    }
+    static QJsonValue callTool( McpServer &server, const QString &name, const QJsonObject &arguments = {} ) {
+        const auto reply = mcp( server, rpcRequest( "tools/call", { { "name", name }, { "arguments", arguments } } ) );
+        return reply.message[ "result" ];
+    }
+    static QJsonValue structured( const QJsonValue &result ) { return result[ "structuredContent" ]; }
+    struct HttpReply {
+        int status = 0;
+        QByteArray head;
+        QByteArray body;
+    };
+    static HttpReply http( quint16 port, const QByteArray &raw ) {
+        HttpReply reply;
+        QTcpSocket socket;
+        socket.connectToHost( QHostAddress::LocalHost, port );
+        QElapsedTimer clock;
+        clock.start();
+        while ( socket.state() != QAbstractSocket::ConnectedState && clock.elapsed() < 3000 )
+            QTest::qWait( 5 );
+        socket.write( raw );
+        QByteArray data;
+        while ( clock.elapsed() < 5000 ) {
+            QTest::qWait( 5 );
+            data += socket.readAll();
+            const int end = data.indexOf( "\r\n\r\n" );
+            if ( end < 0 )
+                continue;
+            const QByteArray head = data.left( end );
+            int length = 0;
+            for ( const QByteArray &line : head.split( '\n' ) )
+                if ( line.toLower().startsWith( "content-length:" ) )
+                    length = line.mid( 15 ).trimmed().toInt();
+            if ( data.size() >= end + 4 + length ) {
+                reply.status = head.mid( 9, 3 ).toInt();
+                reply.head = head;
+                reply.body = data.mid( end + 4, length );
+                break;
+            }
+        }
+        return reply;
+    }
+    static QByteArray post( const QByteArray &body, const QList< QByteArray > &headers ) {
+        QByteArray raw = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
+                         "Accept: application/json, text/event-stream\r\nContent-Length: " +
+                         QByteArray::number( body.size() ) + "\r\n";
+        for ( const QByteArray &header : headers )
+            raw += header + "\r\n";
+        return raw + "\r\n" + body;
     }
     QString phase( MeasurementPanel &panel ) {
         for ( auto *label : panel.findChildren< QLabel * >() )
@@ -147,7 +222,7 @@ class WorkspaceTests : public QObject {
         MeasurementPanel panel( &scope, &view );
         auto *table = panel.findChild< QTableWidget * >();
         panel.channelUsedChanged();
-        QVERIFY( table->isRowHidden( 2 ) );
+        QVERIFY( !table->isRowHidden( 2 ) );
         QCheckBox *math = nullptr;
         for ( auto *box : inspector.findChildren< QCheckBox * >() )
             if ( box->accessibleName() == "Math channel" )
@@ -163,7 +238,8 @@ class WorkspaceTests : public QObject {
         math->click();
         panel.channelUsedChanged();
         QCOMPARE( mask, 0u );
-        QVERIFY( table->isRowHidden( 2 ) );
+        QVERIFY( !table->isRowHidden( 2 ) );
+        QVERIFY( table->item( 2, 1 )->text().isEmpty() );
     }
     void cursorsClampAndNotify() {
         view.cursorsVisible = true;
@@ -183,7 +259,7 @@ class WorkspaceTests : public QObject {
     }
     void overviewPansClampsAndResizesWithoutMovingCursors() {
         OverviewStrip overview( &scope, &view );
-        overview.resize( 1001, 33 );
+        overview.resize( 1017, 46 );
         overview.show();
         scope.setMarker( 0, -2 );
         scope.setMarker( 1, 2 );
@@ -193,16 +269,16 @@ class WorkspaceTests : public QObject {
             QTest::mouseMove( &overview, QPoint( to, 22 ) );
             QTest::mouseRelease( &overview, Qt::LeftButton, Qt::NoModifier, QPoint( to, 22 ) );
         };
-        drag( 500, 700 );
+        drag( 508, 708 );
         QVERIFY( view.zoom );
         QVERIFY( std::abs( view.zoomStart - 1 ) < .02 );
         QVERIFY( std::abs( view.zoomEnd - 3 ) < .02 );
         QCOMPARE( scope.getMarker( 0 ), -2. );
         QCOMPARE( scope.getMarker( 1 ), 2. );
-        drag( 700, 1500 );
+        drag( 708, 1508 );
         QCOMPARE( view.zoomEnd, 5. );
         QCOMPARE( view.zoomStart, 3. );
-        drag( 800, 1000 );
+        drag( 808, 1008 );
         QVERIFY( view.zoomEnd - view.zoomStart >= .0199 );
         QTest::keyClick( &overview, Qt::Key_Escape );
         QVERIFY( !view.zoom );
@@ -323,7 +399,7 @@ class WorkspaceTests : public QObject {
         shell.show();
         auto button = [ & ]( const QString &text ) -> QToolButton * {
             for ( auto *b : shell.findChildren< QToolButton * >() )
-                if ( b->text() == text )
+                if ( b->text() == text || b->toolTip() == text )
                     return b;
             return nullptr;
         };
@@ -337,22 +413,29 @@ class WorkspaceTests : public QObject {
         QCOMPARE( autoSetup.count(), 1 );
         shell.setSampling( false );
         QVERIFY( button( "Run" ) );
-        button( "Cursors" )->click();
+        button( "Time cursors · C" )->click();
         QVERIFY( view.cursorsVisible );
         auto *overview = shell.findChild< OverviewStrip * >();
         QTest::mouseClick( overview, Qt::LeftButton, Qt::NoModifier, QPoint( overview->width() * .7, 22 ) );
         QVERIFY( view.zoom );
-        for ( auto *b : shell.findChildren< QToolButton * >() )
-            if ( b->toolTip() == "Zoom between cursors" )
-                QVERIFY( b->isChecked() );
-        button( "Spectrum" )->click();
+        QVERIFY( button( "Zoom between cursors · Z" )->isChecked() );
+        auto *picker = shell.findChild< QToolButton * >( "viewPicker" );
+        const auto views = picker->menu()->actions();
+        QCOMPARE( views.size(), 3 );
+        views[ 1 ]->trigger();
+        QCOMPARE( picker->text(), QStringLiteral( "Spectrum" ) );
         QTRY_VERIFY( !overview->isVisible() );
-        QVERIFY( button( "Cursors" )->isEnabled() );
-        button( "XY" )->click();
+        QVERIFY( button( "Time cursors · C" )->isEnabled() );
+        views[ 2 ]->trigger();
         QTRY_VERIFY( !overview->isVisible() );
-        QVERIFY( !button( "Cursors" )->isEnabled() );
-        button( "Oscilloscope" )->click();
+        QVERIFY( !button( "Time cursors · C" )->isEnabled() );
+        views[ 0 ]->trigger();
+        QCOMPARE( picker->text(), QStringLiteral( "Oscilloscope" ) );
         QVERIFY( overview->isVisible() );
+        QVERIFY( !shell.findChild< QWidget * >( "dock" )->isHidden() );
+        button( "Trigger mode, source, edge, level and position" )->click();
+        QTRY_VERIFY( shell.findChild< QFrame * >( "popoverWindow" )->isVisible() );
+        shell.findChild< QFrame * >( "popoverWindow" )->hide();
         QSignalSpy timebase( &shell, &InstrumentShell::timebaseSelected );
         scope.horizontal.timebase = 1e-3;
         shell.stepTimebase( -1 );
@@ -399,13 +482,13 @@ class WorkspaceTests : public QObject {
         panel->setExpanded( false );
         QCOMPARE( panel->height(), 0 );
     }
-    void mathMeasurementRowAppearsWithoutDisablingOtherChannels() {
+    void mathMeasurementRowKeepsTheLayoutStill() {
         MeasurementPanel panel( &scope, &view );
         panel.resize( 800, 180 );
         panel.show();
         auto *table = panel.findChild< QTableWidget * >();
-        QVERIFY( table->isRowHidden( 2 ) );
-        QCOMPARE( table->height(), 79 );
+        QVERIFY( !table->isRowHidden( 2 ) );
+        QCOMPARE( table->height(), 107 );
         scope.voltage[ 2 ].used = true;
         panel.channelUsedChanged();
         QVERIFY( !table->isRowHidden( 2 ) );
@@ -413,11 +496,9 @@ class WorkspaceTests : public QObject {
         QCOMPARE( table->height(), 107 );
         scope.voltage[ 2 ].used = false;
         panel.channelUsedChanged();
-        QVERIFY( table->isRowHidden( 2 ) );
-        QVERIFY( !table->isRowHidden( 0 ) );
-        QVERIFY( !table->isRowHidden( 1 ) );
+        QVERIFY( !table->isRowHidden( 0 ) && !table->isRowHidden( 1 ) && !table->isRowHidden( 2 ) );
         QVERIFY( table->isEnabled() );
-        QCOMPARE( table->height(), 79 );
+        QCOMPARE( table->height(), 107 );
     }
 
 
@@ -480,6 +561,8 @@ class WorkspaceTests : public QObject {
         QVERIFY( std::isnan( f[ Kind::Frequency ] ) );
         QVERIFY( std::isnan( f[ Kind::RiseTime ] ) );
         QCOMPARE( format( Kind::Frequency, f[ Kind::Frequency ] ), QStringLiteral( "—" ) );
+        QCOMPARE( format( Kind::Period, 0.99999e-3 ), QStringLiteral( "1.000 ms" ) );
+        QCOMPARE( format( Kind::Frequency, 999.99 ), QStringLiteral( "1.000 kHz" ) );
         const Values g = measure( flat, 0, flat.size(), 1e-6, 50 );
         QCOMPARE( g[ Kind::Frequency ], 50. );
         QVERIFY( std::isnan( measure( flat, 10, 10, 1e-6 )[ Kind::Mean ] ) );
@@ -778,6 +861,273 @@ class WorkspaceTests : public QObject {
         QVERIFY( !span->isVisible() );
         inspector.setSamplerateSteps( { 1e5, 2e5, 5e5 } );
         QCOMPARE( combo( "Sample rate" )->count(), 3 );
+    }
+
+    void mcpSpeaksBothProtocolEras() {
+        McpServer server;
+        server.setInstructions( "test instructions" );
+        server.addTool( { "echo", "Echo", "Returns x.",
+                          QJsonObject{ { "type", "object" }, { "properties", QJsonObject{ { "x", QJsonObject{ { "type", "number" } } } } } },
+                          QJsonObject{ { "readOnlyHint", true } },
+                          []( const QJsonObject &arguments, const McpServer::Reply &reply ) {
+                              reply( McpServer::jsonResult( QJsonObject{ { "x", arguments.value( "x" ) } } ) );
+                          } } );
+
+        auto init = mcp( server, rpcRequest( "initialize", { { "protocolVersion", "2025-06-18" } } ) );
+        QCOMPARE( init.status, 200 );
+        QCOMPARE( init.message[ "result" ][ "protocolVersion" ].toString(), QStringLiteral( "2025-06-18" ) );
+        QCOMPARE( init.message[ "result" ][ "serverInfo" ][ "name" ].toString(), QStringLiteral( "openhantek" ) );
+        QCOMPARE( init.message[ "result" ][ "instructions" ].toString(), QStringLiteral( "test instructions" ) );
+        init = mcp( server, rpcRequest( "initialize", { { "protocolVersion", "1999-01-01" } } ) );
+        QCOMPARE( init.message[ "result" ][ "protocolVersion" ].toString(), QStringLiteral( "2025-11-25" ) );
+
+        auto note = mcp( server, QJsonObject{ { "jsonrpc", "2.0" }, { "method", "notifications/initialized" } } );
+        QCOMPARE( note.status, 202 );
+        QVERIFY( note.message.toObject().isEmpty() );
+        QCOMPARE( mcp( server, rpcRequest( "ping" ) ).message[ "result" ].toObject(), QJsonObject() );
+
+        auto list = mcp( server, rpcRequest( "tools/list" ) );
+        QCOMPARE( list.message[ "result" ][ "tools" ][ 0 ][ "name" ].toString(), QStringLiteral( "echo" ) );
+        QVERIFY( !list.message[ "result" ].toObject().contains( "resultType" ) );
+        QCOMPARE( structured( callTool( server, "echo", { { "x", 4 } } ) )[ "x" ].toInt(), 4 );
+        QCOMPARE( mcp( server, rpcRequest( "tools/call", { { "name", "nope" } } ) ).message[ "error" ][ "code" ].toInt(), -32602 );
+        QVERIFY( mcp( server, rpcRequest( "tools/call", { { "name", "echo" }, { "arguments", 3 } } ) )
+                     .message[ "result" ][ "isError" ]
+                     .toBool() );
+        QCOMPARE( mcp( server, rpcRequest( "nope/nope" ) ).status, 200 );
+        QCOMPARE( mcp( server, QJsonArray{ rpcRequest( "ping" ) } ).status, 400 );
+
+        const QJsonObject meta{ { "io.modelcontextprotocol/protocolVersion", "2026-07-28" },
+                                { "io.modelcontextprotocol/clientCapabilities", QJsonObject() } };
+        auto modern = [ & ]( const QString &method, QJsonObject params, McpServer::Headers headers ) {
+            params[ "_meta" ] = meta;
+            return mcp( server, rpcRequest( method, params ), headers );
+        };
+        const McpServer::Headers listHeaders{ { "mcp-protocol-version", "2026-07-28" }, { "mcp-method", "tools/list" } };
+        auto modernList = modern( "tools/list", {}, listHeaders );
+        QCOMPARE( modernList.status, 200 );
+        QCOMPARE( modernList.message[ "result" ][ "resultType" ].toString(), QStringLiteral( "complete" ) );
+        auto discover = modern( "server/discover", {}, { { "mcp-protocol-version", "2026-07-28" }, { "mcp-method", "server/discover" } } );
+        QVERIFY( discover.message[ "result" ][ "supportedVersions" ].toArray().contains( QJsonValue( "2026-07-28" ) ) );
+        QCOMPARE( discover.message[ "result" ][ "_meta" ][ "io.modelcontextprotocol/serverInfo" ][ "name" ].toString(),
+                  QStringLiteral( "openhantek" ) );
+        auto call = modern( "tools/call", { { "name", "echo" }, { "arguments", QJsonObject{ { "x", 7 } } } },
+                            { { "mcp-protocol-version", "2026-07-28" }, { "mcp-method", "tools/call" }, { "mcp-name", "=?base64?ZWNobw==?=" } } );
+        QCOMPARE( call.status, 200 );
+        QCOMPARE( call.message[ "result" ][ "structuredContent" ][ "x" ].toInt(), 7 );
+        QCOMPARE( call.message[ "result" ][ "resultType" ].toString(), QStringLiteral( "complete" ) );
+
+        auto wrongMethod = modern( "tools/list", {}, { { "mcp-protocol-version", "2026-07-28" }, { "mcp-method", "tools/call" } } );
+        QCOMPARE( wrongMethod.status, 400 );
+        QCOMPARE( wrongMethod.message[ "error" ][ "code" ].toInt(), -32020 );
+        auto wrongName = modern( "tools/call", { { "name", "echo" } },
+                                 { { "mcp-protocol-version", "2026-07-28" }, { "mcp-method", "tools/call" }, { "mcp-name", "other" } } );
+        QCOMPARE( wrongName.message[ "error" ][ "code" ].toInt(), -32020 );
+        QCOMPARE( modern( "tools/list", {}, { { "mcp-method", "tools/list" } } ).message[ "error" ][ "code" ].toInt(), -32020 );
+        auto mismatch = modern( "tools/list", {}, { { "mcp-protocol-version", "2025-06-18" }, { "mcp-method", "tools/list" } } );
+        QCOMPARE( mismatch.status, 400 );
+        QCOMPARE( mismatch.message[ "error" ][ "code" ].toInt(), -32020 );
+        auto unsupported = mcp( server, rpcRequest( "tools/list" ), { { "mcp-protocol-version", "2030-01-01" } } );
+        QCOMPARE( unsupported.status, 400 );
+        QCOMPARE( unsupported.message[ "error" ][ "code" ].toInt(), -32022 );
+        QVERIFY( unsupported.message[ "error" ][ "data" ][ "supported" ].toArray().contains( QJsonValue( "2025-06-18" ) ) );
+        auto unknownModern = modern( "nope/nope", {}, { { "mcp-protocol-version", "2026-07-28" }, { "mcp-method", "nope/nope" } } );
+        QCOMPARE( unknownModern.status, 404 );
+        QCOMPARE( unknownModern.message[ "error" ][ "code" ].toInt(), -32601 );
+    }
+
+    void mcpHttpTransportGuardsTheEndpoint() {
+        McpServer server;
+        server.setToken( "secret" );
+        QVERIFY( server.listen( 0 ) );
+        const quint16 port = server.port();
+        QVERIFY( port > 0 );
+        QCOMPARE( server.endpoint(), QStringLiteral( "http://127.0.0.1:%1/mcp" ).arg( port ) );
+        const QByteArray initialize =
+            QJsonDocument( rpcRequest( "initialize", { { "protocolVersion", "2025-11-25" } } ) ).toJson( QJsonDocument::Compact );
+        const QByteArray auth = "Authorization: Bearer secret";
+
+        auto ok = http( port, post( initialize, { auth } ) );
+        QCOMPARE( ok.status, 200 );
+        QVERIFY( ok.head.contains( "Content-Type: application/json" ) );
+        QCOMPARE( QJsonDocument::fromJson( ok.body )[ "result" ][ "protocolVersion" ].toString(), QStringLiteral( "2025-11-25" ) );
+        auto noToken = http( port, post( initialize, {} ) );
+        QCOMPARE( noToken.status, 401 );
+        QVERIFY( noToken.head.contains( "WWW-Authenticate" ) );
+        QCOMPARE( http( port, post( initialize, { auth, "Origin: http://evil.example" } ) ).status, 403 );
+        QCOMPARE( http( port, post( initialize, { auth, "Origin: http://localhost:3000" } ) ).status, 200 );
+        QByteArray rebound = post( initialize, { auth } );
+        rebound.replace( "Host: 127.0.0.1", "Host: evil.example:80" );
+        QCOMPARE( http( port, rebound ).status, 403 );
+        QCOMPARE( http( port, "GET /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n" + auth + "\r\n\r\n" ).status, 405 );
+        QByteArray elsewhere = post( initialize, { auth } );
+        elsewhere.replace( "POST /mcp", "POST /other" );
+        QCOMPARE( http( port, elsewhere ).status, 404 );
+        auto notification = http( port, post( R"({"jsonrpc":"2.0","method":"notifications/initialized"})", { auth } ) );
+        QCOMPARE( notification.status, 202 );
+        QVERIFY( notification.body.isEmpty() );
+        QCOMPARE( http( port, post( "[" + initialize + "]", { auth } ) ).status, 400 );
+        QCOMPARE( http( port, post( "{not json", { auth } ) ).status, 400 );
+        QByteArray twice = post( initialize, { auth } );
+        twice += twice;
+        auto first = http( port, twice );
+        QCOMPARE( first.status, 200 );
+        server.close();
+        QVERIFY( !server.isListening() );
+    }
+
+    void mcpToolsShowWhatTheyFound() {
+        Dso::ControlSpecification spec( 2 );
+        spec.isDemoDevice = true;
+        InstrumentShell shell( &scope, &view, &spec, "DEMO", true );
+        shell.resize( 1200, 850 );
+        shell.show();
+        McpServer server;
+        registerScopeTools( &server, { &shell, &scope, &view, &spec, "DEMO" } );
+        shell.showNew( signal() );
+
+        QSignalSpy views( &shell, &InstrumentShell::viewModeChanged );
+        auto spectrum = structured( callTool( server, "set_view", { { "view", "spectrum" } } ) );
+        QCOMPARE( view.viewMode, 1 );
+        QCOMPARE( spectrum[ "display" ][ "view" ].toString(), QStringLiteral( "spectrum" ) );
+        QCOMPARE( views.count(), 1 );
+        QVERIFY( callTool( server, "set_view", { { "view", "polar" } } )[ "isError" ].toBool() );
+
+        const double tb = scope.horizontal.timebase;
+        auto zoomed = structured( callTool( server, "set_zoom", { { "start_s", -tb }, { "end_s", tb } } ) );
+        QCOMPARE( view.viewMode, 0 );
+        QVERIFY( view.zoom );
+        QVERIFY( std::abs( zoomed[ "display" ][ "zoom" ][ "start_s" ].toDouble() + tb ) < tb * 1e-6 );
+        QVERIFY( std::abs( zoomed[ "display" ][ "zoom" ][ "end_s" ].toDouble() - tb ) < tb * 1e-6 );
+        QVERIFY( callTool( server, "set_zoom", { { "start_s", 100 * tb }, { "end_s", 200 * tb } } )[ "isError" ].toBool() );
+        callTool( server, "set_zoom", { { "off", true } } );
+        QVERIFY( !view.zoom );
+
+        const double gain = scope.gain( 0 );
+        auto cursors = structured( callTool( server, "set_cursors",
+                                             { { "a_s", 0 }, { "b_s", tb / 2 }, { "level_channel", "CH1" },
+                                               { "level_a_v", gain }, { "level_b_v", -gain } } ) );
+        QVERIFY( view.cursorsVisible && view.voltageCursorsVisible );
+        QVERIFY( std::abs( cursors[ "cursors" ][ "delta_s" ].toDouble() - tb / 2 ) < tb * 1e-6 );
+        QVERIFY( std::abs( cursors[ "cursors" ][ "inverse_delta_hz" ].toDouble() - 2 / tb ) < 1e-3 / tb );
+        QVERIFY( std::abs( cursors[ "cursors" ][ "level_delta_v" ].toDouble() + 2 * gain ) < gain * 1e-6 );
+
+        QSignalSpy display( &shell, &InstrumentShell::displayOptionsChanged );
+        auto shown = structured( callTool( server, "set_display", { { "grid", false }, { "phosphor", true } } ) );
+        QVERIFY( !view.gridVisible && view.digitalPhosphor );
+        QVERIFY( !shown[ "display" ][ "grid" ].toBool() );
+        QCOMPARE( display.count(), 1 );
+        QCOMPARE( structured( callTool( server, "get_status" ) )[ "display" ][ "phosphor" ].toBool(), true );
+    }
+
+    void mcpToolsDriveTheInstrument() {
+        Dso::ControlSpecification spec( 2 );
+        spec.isDemoDevice = true;
+        InstrumentShell shell( &scope, &view, &spec, "DEMO", true );
+        shell.resize( 1200, 850 );
+        shell.show();
+        McpServer server;
+        registerScopeTools( &server, { &shell, &scope, &view, &spec, "DEMO" } );
+        QVERIFY( server.toolNames().contains( "capture_single" ) );
+        auto *inspector = shell.inspectorPanel();
+
+        QVERIFY( callTool( server, "get_measurements" )[ "isError" ].toBool() );
+        shell.showNew( signal() );
+
+        auto status = structured( callTool( server, "get_status" ) );
+        QCOMPARE( status[ "channels" ][ 0 ][ "name" ].toString(), QStringLiteral( "CH1" ) );
+        QVERIFY( status[ "device" ][ "demo" ].toBool() );
+        QCOMPARE( status[ "trigger" ][ "slope" ].toString(), QStringLiteral( "rising" ) );
+
+        auto measured = structured( callTool( server, "get_measurements",
+                                              { { "channels", QJsonArray{ "CH1" } },
+                                                { "measurements", QJsonArray{ "frequency", "peakPeak" } },
+                                                { "statistics", true } } ) );
+        QVERIFY( std::abs( measured[ "channels" ][ "CH1" ][ "frequency" ][ "value" ].toDouble() - 1000 ) < 1 );
+        QCOMPARE( measured[ "channels" ][ "CH1" ][ "frequency" ][ "unit" ].toString(), QStringLiteral( "Hz" ) );
+        QVERIFY( std::abs( measured[ "channels" ][ "CH1" ][ "peakPeak" ][ "value" ].toDouble() - 2 ) < .01 );
+        QVERIFY( measured[ "channels" ][ "CH1" ][ "frequency" ][ "statistics" ][ "count" ].toInt() >= 1 );
+        QVERIFY( callTool( server, "get_measurements", { { "measurements", QJsonArray{ "bogus" } } } )[ "isError" ].toBool() );
+
+        auto overview = structured( callTool( server, "get_waveform", { { "channel", "CH1" }, { "max_points", 100 } } ) );
+        QCOMPARE( overview[ "mode" ].toString(), QStringLiteral( "minmax" ) );
+        QCOMPARE( overview[ "min" ].toArray().size(), 100 );
+        auto detail = structured(
+            callTool( server, "get_waveform", { { "channel", "CH1" }, { "start_s", 0 }, { "end_s", 50e-6 } } ) );
+        QCOMPARE( detail[ "mode" ].toString(), QStringLiteral( "samples" ) );
+        QCOMPARE( detail[ "value" ].toArray().size(), 51 );
+        QVERIFY( std::abs( detail[ "value" ][ 0 ].toDouble() ) < 1e-6 );
+        QVERIFY( std::abs( detail[ "time_s" ][ 50 ].toDouble() - 50e-6 ) < 1e-9 );
+
+        auto spectrum = structured( callTool( server, "get_spectrum", { { "channels", QJsonArray{ "CH1" } }, { "points", 20 } } ) );
+        QCOMPARE( spectrum[ "channels" ][ "CH1" ][ "peaks" ][ 0 ][ "frequency_hz" ].toDouble(), 1000. );
+        QCOMPARE( spectrum[ "channels" ][ "CH1" ][ "peaks" ][ 0 ][ "level" ].toDouble(), -3. );
+        QCOMPARE( spectrum[ "channels" ][ "CH1" ][ "trace" ][ "level" ].toArray().size(), 20 );
+
+        auto shot = callTool( server, "get_screenshot", { { "max_width", 400 } } );
+        QCOMPARE( shot[ "content" ][ 0 ][ "mimeType" ].toString(), QStringLiteral( "image/png" ) );
+        QVERIFY( QByteArray::fromBase64( shot[ "content" ][ 0 ][ "data" ].toString().toLatin1() ).startsWith( "\x89PNG" ) );
+
+        QSignalSpy gain( inspector, &Inspector::gainChanged );
+        auto scaled = callTool( server, "configure_channel", { { "channel", "CH1" }, { "volts_per_div", 0.3 } } );
+        QCOMPARE( scope.gain( 0 ), 0.2 );
+        QCOMPARE( gain.count(), 1 );
+        QVERIFY( structured( scaled )[ "notes" ].toArray().first().toString().contains( "snapped" ) );
+        QVERIFY( callTool( server, "configure_channel", { { "channel", "MATH" }, { "probe", 10 } } )[ "isError" ].toBool() );
+        callTool( server, "configure_channel", { { "channel", "CH2" }, { "enabled", false } } );
+        QVERIFY( !scope.voltage[ 1 ].used );
+        callTool( server, "configure_channel", { { "channel", "CH1" }, { "offset_div", 1.5 }, { "probe", 10 } } );
+        QCOMPARE( scope.voltage[ 0 ].offset, 1.5 );
+        QCOMPARE( scope.voltage[ 0 ].probeAttn, 10. );
+
+        QSignalSpy timebase( inspector, &Inspector::timebaseSelected );
+        QSignalSpy position( shell.canvas(), &ScopeCanvas::triggerPositionChanged );
+        callTool( server, "configure_timebase", { { "seconds_per_div", 0.0021 }, { "trigger_position", 0.25 } } );
+        QCOMPARE( timebase.last().first().toDouble(), 2e-3 );
+        QCOMPARE( scope.trigger.position, .25 );
+        QCOMPARE( position.count(), 1 );
+
+        QSignalSpy level( inspector, &Inspector::triggerLevelChanged ), slope( inspector, &Inspector::triggerSlopeChanged );
+        callTool( server, "configure_trigger",
+                  { { "source", "CH2" }, { "slope", "falling" }, { "level_v", 0.5 }, { "filter", "high" } } );
+        QCOMPARE( scope.trigger.source, 1 );
+        QCOMPARE( scope.trigger.slope, Dso::Slope::Negative );
+        QCOMPARE( scope.voltage[ 1 ].trigger, 0.5 );
+        QCOMPARE( scope.trigger.smooth, 2 );
+        QCOMPARE( level.last().at( 1 ).toDouble(), 0.5 );
+        QCOMPARE( slope.count(), 1 );
+        QVERIFY( callTool( server, "configure_trigger", { { "mode", "roll" } } )[ "isError" ].toBool() );
+
+        QSignalSpy autoSetup( &shell, &InstrumentShell::autoSetupRequested );
+        callTool( server, "autoset" );
+        QCOMPARE( autoSetup.count(), 1 );
+
+        connect( &shell, &InstrumentShell::runStopRequested, &shell, [ &shell ] { shell.setSampling( !shell.isSampling() ); } );
+        shell.setSampling( true );
+        QVERIFY( !structured( callTool( server, "stop" ) )[ "acquisition" ][ "running" ].toBool() );
+        QVERIFY( structured( callTool( server, "run" ) )[ "acquisition" ][ "running" ].toBool() );
+
+        auto timedOut = callTool( server, "capture_single", { { "timeout_ms", 150 } } );
+        QVERIFY( timedOut[ "isError" ].toBool() );
+        QVERIFY( timedOut[ "content" ][ 0 ][ "text" ].toString().contains( "No trigger" ) );
+        connect( &shell, &InstrumentShell::singleRequested, this, [ this, &shell ] {
+            QTimer::singleShot( 60, &shell, [ this, &shell ] {
+                shell.setSampling( false );
+                auto data = signal();
+                data->tag = 99;
+                data->softwareTriggerTriggered = true;
+                shell.showNew( data );
+            } );
+        } );
+        auto captured = structured( callTool( server, "capture_single", { { "timeout_ms", 3000 } } ) );
+        QVERIFY( captured[ "captured" ].toBool() );
+        QVERIFY( std::abs( captured[ "measurements" ][ "CH1" ][ "frequency" ][ "value" ].toDouble() - 1000 ) < 1 );
+
+        QLabel *message = nullptr;
+        for ( auto *l : shell.findChildren< QLabel * >() )
+            if ( l->accessibleName() == "Status message" )
+                message = l;
+        QVERIFY( message && message->text().startsWith( "Assistant:" ) );
     }
     void stoppedCaptureExportsVectorsInBothThemes() {
         ScopeCanvas canvas( &scope, &view );

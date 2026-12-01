@@ -69,6 +69,22 @@ class Inspector : public QWidget {
     void setWindowFunction( Dso::WindowFunction window );
     void setViewMode( int mode );
 
+    bool applyChannelEnabled( ChannelID channel, bool enabled );
+    double applyGain( ChannelID channel, double voltsPerDiv );
+    bool applyProbe( ChannelID channel, double attenuation );
+    bool applyCoupling( ChannelID channel, Dso::Coupling coupling );
+    bool applyInverted( ChannelID channel, bool inverted );
+    bool applyMathMode( const QString &operation );
+    double applyTimebase( double secondsPerDiv );
+    bool applyTriggerMode( Dso::TriggerMode mode );
+    void applyTriggerSlope( Dso::Slope slope );
+    bool applyTriggerSource( int source );
+    void applyTriggerLevel( double volts );
+    void applyTriggerFilter( int smooth );
+    QStringList couplingNames( ChannelID channel ) const;
+    QStringList mathOperationNames() const;
+    QWidget *takeTriggerSection();
+
   public slots:
     void timebaseChanged( double timebase );
 
@@ -93,6 +109,7 @@ class Inspector : public QWidget {
     void interpolationChanged();
     void spectrumDisplayChanged();
     void windowFunctionChanged( Dso::WindowFunction window );
+    void closeRequested();
 
   private:
     struct ChannelRow {
@@ -101,7 +118,6 @@ class Inspector : public QWidget {
         QComboBox *misc = nullptr;
         QComboBox *probe = nullptr;
         QToolButton *invert = nullptr;
-        AnimatedReveal *reveal = nullptr;
         QWidget *scaleRow = nullptr;
         QWidget *secondRow = nullptr;
         QLabel *tag = nullptr;
@@ -144,5 +160,5 @@ class Inspector : public QWidget {
     QComboBox *interpolation = nullptr;
     size_t visibleTriggerModes = 0;
     QList< Dso::TriggerMode > offeredModes;
-    QLabel *liveBadge = nullptr;
+    InspectorSection *triggerSection = nullptr;
 };

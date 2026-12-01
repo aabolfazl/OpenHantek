@@ -16,45 +16,61 @@ InstrumentTheme InstrumentTheme::forMode( bool darkTheme ) {
     InstrumentTheme t;
     t.dark = darkTheme;
     if ( darkTheme ) {
-        t.bg = QColor( "#222426" );
-        t.panel = QColor( "#2b2d2f" );
-        t.bar = QColor( "#303234" );
-        t.raised = QColor( "#383b3e" );
-        t.field = QColor( "#242628" );
-        t.line = QColor( "#46494b" );
-        t.soft = QColor( "#393d3f" );
-        t.ink = QColor( "#e5e7e8" );
-        t.muted = QColor( "#a2a9ad" );
-        t.faint = QColor( "#828b91" );
-        t.plot = QColor( "#101315" );
-        t.plotbar = QColor( "#1c2022" );
-        t.selection = QColor( "#40474c" );
-        t.focus = QColor( "#80b8e0" );
-        t.yellow = QColor( "#e1c34a" );
-        t.blue = QColor( "#51b2eb" );
-        t.green = QColor( "#87be8c" );
-        t.violet = QColor( "#c6a1df" );
-        t.alert = QColor( "#ef7a6f" );
+        t.bg = QColor( "#212121" );
+        t.panel = QColor( "#212121" );
+        t.bar = QColor( "#212121" );
+        t.raised = QColor( "#303030" );
+        t.card = QColor( "#2a2a2a" );
+        t.field = QColor( "#2c2c2c" );
+        t.line = QColor( "#343434" );
+        t.soft = QColor( "#2c2c2c" );
+        t.strong = QColor( "#454545" );
+        t.ink = QColor( "#ececec" );
+        t.muted = QColor( "#b4b4b4" );
+        t.faint = QColor( "#8b8b8b" );
+        t.plot = QColor( "#1a1a1a" );
+        t.plotbar = QColor( "#1a1a1a" );
+        t.selection = QColor( "#3a3a3a" );
+        t.focus = QColor( "#8ab4f8" );
+        t.yellow = QColor( "#f4c04e" );
+        t.blue = QColor( "#5ab0ff" );
+        t.green = QColor( "#3ecf8e" );
+        t.violet = QColor( "#c18cff" );
+        t.alert = QColor( "#ff7b72" );
+        t.hover = QColor( 255, 255, 255, 18 );
+        t.active = QColor( 255, 255, 255, 28 );
+        t.wash = QColor( 255, 255, 255, 15 );
+        t.primary = QColor( "#f3f3f3" );
+        t.onPrimary = QColor( "#111111" );
+        t.segment = QColor( "#474747" );
     } else {
-        t.bg = QColor( "#eceeed" );
-        t.panel = QColor( "#f2f3f2" );
-        t.bar = QColor( "#e2e4e3" );
-        t.raised = QColor( "#fafbfa" );
-        t.field = QColor( "#ffffff" );
-        t.line = QColor( "#b9bdbf" );
-        t.soft = QColor( "#d2d6d7" );
-        t.ink = QColor( "#24282b" );
-        t.muted = QColor( "#535c62" );
-        t.faint = QColor( "#737c80" );
-        t.plot = QColor( "#fbfcfa" );
-        t.plotbar = QColor( "#edf0ec" );
-        t.selection = QColor( "#d3dce1" );
-        t.focus = QColor( "#006eaa" );
-        t.yellow = QColor( "#8d6500" );
-        t.blue = QColor( "#006eaa" );
-        t.green = QColor( "#286333" );
-        t.violet = QColor( "#80439d" );
-        t.alert = QColor( "#b3261e" );
+        t.bg = QColor( "#ffffff" );
+        t.panel = QColor( "#ffffff" );
+        t.bar = QColor( "#ffffff" );
+        t.raised = QColor( "#ffffff" );
+        t.card = QColor( "#f7f7f7" );
+        t.field = QColor( "#f3f3f3" );
+        t.line = QColor( "#e6e6e6" );
+        t.soft = QColor( "#efefef" );
+        t.strong = QColor( "#d6d6d6" );
+        t.ink = QColor( "#0d0d0d" );
+        t.muted = QColor( "#5d5d5d" );
+        t.faint = QColor( "#8f8f8f" );
+        t.plot = QColor( "#fcfcfc" );
+        t.plotbar = QColor( "#fcfcfc" );
+        t.selection = QColor( "#ebebeb" );
+        t.focus = QColor( "#1f7ae0" );
+        t.yellow = QColor( "#c99200" );
+        t.blue = QColor( "#1f7ae0" );
+        t.green = QColor( "#10a37f" );
+        t.violet = QColor( "#8b5cf6" );
+        t.alert = QColor( "#d93f3c" );
+        t.hover = QColor( 0, 0, 0, 13 );
+        t.active = QColor( 0, 0, 0, 20 );
+        t.wash = QColor( 0, 0, 0, 11 );
+        t.primary = QColor( "#0d0d0d" );
+        t.onPrimary = QColor( "#ffffff" );
+        t.segment = QColor( "#ffffff" );
     }
     return t;
 }
@@ -107,9 +123,24 @@ bool applyInstrumentTheme( QApplication *app, bool darkTheme ) {
         { "green", t.green },
         { "violet", t.violet },
         { "alert", t.alert },
+        { "card", t.card },
+        { "hover", t.hover },
+        { "active", t.active },
+        { "wash", t.wash },
+        { "strong", t.strong },
+        { "primary", t.primary },
+        { "onprimary", t.onPrimary },
+        { "segment", t.segment },
     };
-    for ( const auto &c : colors )
-        sheet.replace( QRegularExpression( "@" + c.first + "\\b" ), c.second.name() );
+    for ( const auto &c : colors ) {
+        const QString value = c.second.alpha() == 255 ? c.second.name()
+                                                      : QStringLiteral( "rgba(%1,%2,%3,%4)" )
+                                                            .arg( c.second.red() )
+                                                            .arg( c.second.green() )
+                                                            .arg( c.second.blue() )
+                                                            .arg( c.second.alpha() );
+        sheet.replace( QRegularExpression( "@" + c.first + "\\b" ), value );
+    }
     sheet.replace( "@variant", darkTheme ? "dark" : "light" );
 
     QPalette palette = app->palette();
