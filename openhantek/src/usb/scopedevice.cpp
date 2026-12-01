@@ -24,6 +24,15 @@
 const QString libUsbErrorString( int error ) { return QString( libusb_strerror( libusb_error( error ) ) ); }
 
 
+int configureUsbDevice( libusb_device_handle *handle ) {
+    int configuration = 0;
+    int status = libusb_get_configuration( handle, &configuration );
+    if ( status == LIBUSB_SUCCESS && configuration == 0 )
+        status = libusb_set_configuration( handle, 1 );
+    return status;
+}
+
+
 UniqueUSBid ScopeDevice::computeUSBdeviceID( libusb_device *device ) {
     // Returns a 64-bit value that uniquely identifies a device on the bus
     // bus/ports define a constant plug position
@@ -86,11 +95,14 @@ bool ScopeDevice::connectDevice( QString &errorMessage ) {
         return false;
     }
     serialNumber = readUSBdescriptor( handle, descriptor.iSerialNumber );
+    configureUsbDevice( handle );
     // Find and claim interface
     errorCode = LIBUSB_ERROR_NOT_FOUND;
-    libusb_config_descriptor *configDescriptor;
-    libusb_get_config_descriptor( device, 0, &configDescriptor );
-    for ( int interfaceIndex = 0; interfaceIndex < int( configDescriptor->bNumInterfaces ); ++interfaceIndex ) {
+    libusb_config_descriptor *configDescriptor = nullptr;
+    const int descriptorStatus = libusb_get_config_descriptor( device, 0, &configDescriptor );
+    if ( descriptorStatus != LIBUSB_SUCCESS )
+        errorCode = descriptorStatus;
+    for ( int interfaceIndex = 0; configDescriptor && interfaceIndex < int( configDescriptor->bNumInterfaces ); ++interfaceIndex ) {
         const libusb_interface *pInterface = &configDescriptor->interface[ interfaceIndex ];
         if ( pInterface->num_altsetting < 1 )
             continue;
@@ -103,13 +115,16 @@ bool ScopeDevice::connectDevice( QString &errorMessage ) {
         }
     }
 
-    libusb_free_config_descriptor( configDescriptor );
+    if ( configDescriptor )
+        libusb_free_config_descriptor( configDescriptor );
 
     if ( errorCode != LIBUSB_SUCCESS ) {
         errorMessage = QString( "%1 (%2:%3)" )
                            .arg( libUsbErrorString( errorCode ) )
                            .arg( libusb_get_bus_number( device ), 3, 10, QLatin1Char( '0' ) )
                            .arg( libusb_get_device_address( device ), 3, 10, QLatin1Char( '0' ) );
+        libusb_close( handle );
+        handle = nullptr;
         return false;
     }
     disconnected = false;

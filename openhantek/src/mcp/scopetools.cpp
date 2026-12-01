@@ -368,8 +368,10 @@ void registerScopeTools( McpServer *server, const ScopeToolContext &context ) {
                       perChannel[ c.scope->voltage[ size_t( ch ) ].name ] = QJsonObject{ { "enabled", false } };
                       continue;
                   }
-                  perChannel[ c.scope->voltage[ size_t( ch ) ].name ] =
-                      tools->measurementsOf( ch, kinds, arguments.value( "statistics" ).toBool() );
+                  QJsonObject values = tools->measurementsOf( ch, kinds, arguments.value( "statistics" ).toBool() );
+                  if ( c.shell->isClipped( ChannelID( ch ) ) )
+                      values[ "clipped" ] = true;
+                  perChannel[ c.scope->voltage[ size_t( ch ) ].name ] = values;
               }
               result[ "channels" ] = perChannel;
               reply( McpServer::jsonResult( result ) );

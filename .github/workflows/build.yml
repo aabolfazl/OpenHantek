@@ -24,6 +24,9 @@ name: Build
 
 on: [push]
 
+permissions:
+  contents: write
+
 
 env:
   # CMake build type (Release, Debug, RelWithDebInfo, etc.)
@@ -67,7 +70,7 @@ jobs:
         sudo apt install g++ make cmake fakeroot rpm \
           libfftw3-dev binutils-dev libusb-1.0-0-dev libcups2-dev libxkbcommon-dev \
           libqt6core6t64 libqt6gui6 libqt6widgets6 libqt6printsupport6 \
-          libqt6opengl6 libqt6openglwidgets6 qt6-tools-dev
+          libqt6opengl6 libqt6openglwidgets6 qt6-tools-dev qt6-svg-dev
 
     - name: Linux amd64 Build
       # GitHub hosts Linux runners on Standard_DS2_v2 virtual machines in Microsoft Azure:
@@ -132,7 +135,7 @@ jobs:
         sudo apt install g++ make cmake fakeroot rpm \
           libfftw3-dev binutils-dev libusb-1.0-0-dev libcups2-dev libxkbcommon-dev \
           libqt6core6t64 libqt6gui6 libqt6widgets6 libqt6printsupport6 \
-          libqt6opengl6 libqt6openglwidgets6 qt6-tools-dev
+          libqt6opengl6 libqt6openglwidgets6 qt6-tools-dev qt6-svg-dev
 
     - name: Linux arm64 Build
       # GitHub hosts Linux runners on Standard_DS2_v2 virtual machines in Microsoft Azure:

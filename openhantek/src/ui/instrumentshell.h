@@ -45,6 +45,7 @@ class InstrumentShell : public QWidget {
     bool isSampling() const { return sampling; }
     bool isConnected() const { return connected; }
     bool isDemo() const { return demo; }
+    bool isClipped( ChannelID channel ) const { return clippedChannels & ( 1u << channel ); }
 
   public slots:
     void showNew( std::shared_ptr< PPresult > analysedData );
@@ -101,6 +102,7 @@ class InstrumentShell : public QWidget {
     void placeOverlays();
     void updateTriggerSummary();
     void refreshGlyphs();
+    void showRunState( const QString &text, const char *state );
 
     DsoSettingsScope *scope;
     DsoSettingsView *view;
@@ -115,6 +117,7 @@ class InstrumentShell : public QWidget {
     bool connected = true;
     bool demo = false;
     int shownView = 0;
+    unsigned clippedChannels = 0;
 
     QWidget *stage = nullptr;
     QToolButton *viewPicker = nullptr;

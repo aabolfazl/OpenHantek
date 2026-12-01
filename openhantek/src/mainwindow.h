@@ -62,6 +62,7 @@ class MainWindow : public QMainWindow {
     QWidget *buildMcpPage();
     void setupMenus();
     void syncMenuChecks();
+    void restoreWindowGeometry();
     void exportSvg();
     void exportData( bool json );
     void quickSavePlot();

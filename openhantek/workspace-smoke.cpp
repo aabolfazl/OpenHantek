@@ -373,6 +373,15 @@ int runWorkspaceSmoke( MainWindow *window, DsoSettings *settings, ExporterRegist
         }
         window->grab().save( QString( "/tmp/openhantek-verified-%1.png" ).arg( dark ? "dark" : "light" ) );
     }
+    shell->showZoomWindow( -1.5, .5 );
+    QTest::qWait( 80 );
+    check( view.zoom && view.viewMode == 0, "Zoomed view renders" );
+    window->grab().save( "/tmp/openhantek-verified-zoom.png" );
+    shell->setZoom( false );
+    shell->setViewMode( 1 );
+    QTest::qWait( 80 );
+    window->grab().save( "/tmp/openhantek-verified-spectrum.png" );
+    shell->setViewMode( 0 );
     auto saveAction = [ & ]( QAction *action, const QString &path ) {
         QFile::remove( path );
         bool dialogSeen = false;

@@ -482,6 +482,32 @@ class WorkspaceTests : public QObject {
         panel->setExpanded( false );
         QCOMPARE( panel->height(), 0 );
     }
+    void analysisColumnsShowPowerThdAndNote() {
+        MeasurementPanel panel( &scope, &view );
+        panel.resize( 1400, 180 );
+        panel.show();
+        auto *table = panel.findChild< QTableWidget * >();
+        const int plain = table->columnCount();
+        scope.analysis.calculateDummyLoad = true;
+        scope.analysis.dummyLoad = 50;
+        scope.analysis.calculateTHD = true;
+        scope.analysis.showNoteValue = true;
+        auto data = signal();
+        data->modifiableData( 0 )->thd = 0.0123;
+        data->modifiableData( 0 )->note = QStringLiteral( "♪ C6-2" );
+        panel.showNew( data );
+        QCOMPARE( table->columnCount(), plain + 3 );
+        QCOMPARE( table->horizontalHeaderItem( plain )->text(), QStringLiteral( "Power" ) );
+        QCOMPARE( table->horizontalHeaderItem( plain + 1 )->text(), QStringLiteral( "THD" ) );
+        QCOMPARE( table->horizontalHeaderItem( plain + 2 )->text(), QStringLiteral( "Note" ) );
+        QCOMPARE( table->item( 0, plain )->text(), valueToString( 0.5 / 50, UNIT_WATTS, 3 ) );
+        QCOMPARE( table->item( 0, plain + 1 )->text(), QStringLiteral( "1.2 %" ) );
+        QCOMPARE( table->item( 0, plain + 2 )->text(), QStringLiteral( "♪ C6-2" ) );
+        scope.analysis.calculateDummyLoad = scope.analysis.calculateTHD = scope.analysis.showNoteValue = false;
+        panel.channelUsedChanged();
+        QCOMPARE( table->columnCount(), plain );
+    }
+
     void mathMeasurementRowKeepsTheLayoutStill() {
         MeasurementPanel panel( &scope, &view );
         panel.resize( 800, 180 );
@@ -974,6 +1000,50 @@ class WorkspaceTests : public QObject {
         QCOMPARE( first.status, 200 );
         server.close();
         QVERIFY( !server.isListening() );
+    }
+
+    void runStateIsGreenOnlyWhenTriggered() {
+        Dso::ControlSpecification spec( 2 );
+        InstrumentShell shell( &scope, &view, &spec, "DEMO", true );
+        shell.show();
+        QLabel *state = nullptr;
+        for ( auto *candidate : shell.findChildren< QLabel * >() )
+            if ( candidate->accessibleName() == "Acquisition state" )
+                state = candidate;
+        QVERIFY( state );
+        const QColor green = instrumentTheme().green, alert = instrumentTheme().alert;
+        auto frame = signal();
+        frame->softwareTriggerTriggered = true;
+        QTest::qWait( 100 );
+        shell.showNew( frame );
+        QCOMPARE( state->text(), QStringLiteral( "Triggered" ) );
+        QCOMPARE( state->palette().color( QPalette::WindowText ), green );
+        frame = signal();
+        frame->softwareTriggerTriggered = false;
+        QTest::qWait( 100 );
+        shell.showNew( frame );
+        QCOMPARE( state->palette().color( QPalette::WindowText ), alert );
+        shell.setSampling( false );
+        QCOMPARE( state->text(), QStringLiteral( "Stopped" ) );
+        QCOMPARE( state->palette().color( QPalette::WindowText ), alert );
+    }
+
+    void clippedChannelIsMarked() {
+        Dso::ControlSpecification spec( 2 );
+        InstrumentShell shell( &scope, &view, &spec, "DEMO", true );
+        shell.show();
+        auto clipped = signal();
+        clipped->modifiableData( 0 )->valid = false;
+        QTest::qWait( 100 );
+        shell.showNew( clipped );
+        QVERIFY( shell.isClipped( 0 ) && !shell.isClipped( 1 ) );
+        bool marked = false;
+        for ( auto *chip : shell.findChildren< QLabel * >( "legendChip" ) )
+            marked |= chip->text().contains( "CH1" ) && chip->text().contains( "clipped" );
+        QVERIFY( marked );
+        QTest::qWait( 100 );
+        shell.showNew( signal() );
+        QVERIFY( !shell.isClipped( 0 ) );
     }
 
     void mcpToolsShowWhatTheyFound() {

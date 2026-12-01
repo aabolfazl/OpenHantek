@@ -16,7 +16,7 @@ OpenHantek6022 is a free software for **Hantek DSO6022** USB digital signal osci
 
 **This project gives no support for its [currently unmaintained](https://github.com/OpenHantek/openhantek/issues/277) predecessor [openhantek](https://github.com/OpenHantek/openhantek).**
 
-<p><img alt="Image of main window on linux" width="100%" src="docs/images/screenshot_mainwindow.png"></p>
+<p><img alt="OpenHantek6022 main window" width="100%" src="docs/images/screenshot_mainwindow.png"></p>
 
 #### Content
 * [About OpenHantek6022](#about-openhantek6022)
@@ -27,7 +27,7 @@ OpenHantek6022 is a free software for **Hantek DSO6022** USB digital signal osci
 * [Install Prebuilt Binary Packages](#install-prebuilt-binary-packages)
 * [Run OpenHantek6022](#run-openhantek6022)
   + [Offset Calibration](#offset-calibration)
-  + [OpenGL Support](#opengl-support)
+  + [AI Assistants (MCP)](#ai-assistants-mcp)
   + [USB Access](#usb-access)
 * [Important!](#important)
 * [Specifications, Features, Limitations and Developer Documentation](#specifications-features-limitations-and-developer-documentation)
@@ -59,15 +59,16 @@ Supported devices:
 * Extensive [User Manual](docs/OpenHantek6022_User_Manual.pdf) with technical specs and schematics.
 
 ## Features
-* Voltage and Spectrum view for all device supported channels.
-* CH1 and CH2 name becomes red when input is clipped (bottom left).
+* Time, spectrum and XY views for all device supported channels, switched from the view picker or with ⌘1/⌘2/⌘3 (Ctrl on Linux and Windows).
+* A channel's name turns red when its input is clipped.
 * Settable probe attenuation factor 1..1000 to accommodate a variety of different probes.
-* Measure and display Vpp, DC (average), AC, RMS and dB (of RMS) values as well as frequency of active channels.
-  Display as *dBV* (0 dBV = 1 V rms), *dBu* (0 dBu = 1 mW @ 600 Ω) or *dBm* (0 dBu = 1 mW @ 50 Ω) can be selected in Oscilloscope/Settings/Analysis.
-* Display the power dissipation for a load resistance of 1..1000 Ω (optional, can be set in Oscilloscope/Settings/Analysis).
-* Display the THD of the signal (optional, can be enabled in Oscilloscope/Settings/Analysis).
-* Show the musical note values and deviation in cent (*twelve equal*, A = 440 Hz) for audio frequencies
-  (optional, can be enabled in Oscilloscope/Settings/Analysis). Useful to tune e.g. your electrical guitar.
+* 19 automatic measurements per channel - frequency, period, peak-peak, max/min, mean, RMS, AC RMS, cycle mean and RMS,
+  amplitude, top/base, ±width, duty, rise/fall time, overshoot - over the whole screen or only between cursors A and B,
+  with optional statistics (count, mean, min, max, standard deviation) over the acquisitions.
+* Spectrum levels as *dBV* (0 dBV = 1 V rms), *dBu* (0 dBu = 1 mW @ 600 Ω) or *dBm* (0 dBu = 1 mW @ 50 Ω), selectable in Settings › Analysis;
+  span, scale, top level, window function and peak markers in the setup panel.
+* Optional extra columns in the measurement table, switched on in Settings › Analysis: the power dissipated in a load of 1..1000 Ω,
+  the THD of the signal, and the musical note with its deviation in cent (*twelve equal*, A = 440 Hz) - useful to tune e.g. a guitar.
 * Math channel arithmetical modes for CH1 and CH2:  
   CH1+CH2, CH1-CH2, CH2-CH1, CH1*CH2
 * Math channel analog modes for CH1 or CH2:  
@@ -82,24 +83,24 @@ Supported devices:
 * Downsampling (up to 200x) increases resolution and SNR.
 * Calibration output square wave signal frequency can be selected between 32 Hz .. 100 kHz in small steps (*poor person's* signal generator).
 A [little HW modification](docs/HANTEK6022_Frequency_Generator_Modification.pdf) provides a jitter free HW-driven calibration output signal instead of the interrupt driven SW-output.
-* Trigger source: *CH1*, *CH2*, *MATH*
-* Trigger modes: *Normal*, *Auto* and *Single* with green/red status display (top left).
+* Trigger source: *CH1*, *CH2*, *MATH*, set from the trigger control in the bottom dock.
+* Trigger modes: *Normal*, *Auto* and *Single*; the header shows *Triggered* in green, and *Waiting for trigger*,
+  *Not triggered* or *Stopped* in red.
 * Untriggered *Roll* mode can be selected for slow time bases of 200 ms/div .. 10 s/div.
-* Trigger filter *HF* (trigger also on glitches), *Normal* and *LF* (for noisy signals).
+* Trigger noise filter *Off* (trigger also on glitches), *Low* and *High* (for noisy signals).
 * Display interpolation modes *Off*, *Linear*, *Step* and *Sinc*.
 * Calibration values loaded from eeprom or a model configuration file.
 * Online offset calibration creates a configuration file for persistent data storage.
 * [Calibration program](https://github.com/Ho-Ro/Hantek6022API/blob/main/README.md#create-calibration-values-for-openhantek) to create these values automatically.
 * Digital phosphor effect to notice even short spikes; simple eye-diagram display with alternating trigger slope.
 * Histogram function for voltage channels on right screen margin.
-* A [zoom view](docs/images/screenshot_mainwindow_with_zoom.png) with a freely selectable range.
-* Cursor measurement function for voltage, time, amplitude and frequency.
-* Export of the graphs to JPG, PNG or PDF file or to the printer; data export as CSV or JSON. 
-* Freely configurable colors.
-* Selectable font size and font weight.
-* Automatic adaption of iconset for light and [dark themes](docs/images/screenshot_mainwindow_dark.png).
-* The dock views on the main window can be [customized](https://github.com/OpenHantek/OpenHantek6022/issues/161#issuecomment-799597664) by dragging them around and stacking them.
-  This allows a minimum window size of 800*300 for old laptops or workstation computers.
+* An overview strip above the plot with a [zoom window](docs/images/screenshot_mainwindow_with_zoom.png): drag it to pan, drag its handles to zoom.
+* Time cursors A/B and level cursors; the readout on the plot shows Δt, 1/Δt and ΔV, and values at both cursors per channel.
+* Export of the plot as SVG, PNG, JPG or PDF, of the whole window as an image, or to the printer; data export as CSV or JSON;
+  one-key quick save to *Pictures › OpenHantek*.
+* Light and [dark appearance](docs/images/screenshot_mainwindow_dark.png).
+* Every command is in the menu bar with its keyboard shortcut; *Help › Keyboard and Mouse* lists the shortcuts and plot gestures.
+* An optional [MCP server](docs/mcp.md) lets AI assistants such as Claude Code read measurements and waveforms and drive the scope.
 * All settings will be saved to a configuration file and loaded again.
 * French, German, Italien, Russian and Spanish localisation complete; Chinese, Polish and Swedish is updated regularily; Portuguese translation ongoing - [volunteers welcome](openhantek/translations/Translation_HowTo.md)!
 
@@ -108,7 +109,7 @@ A [little HW modification](docs/HANTEK6022_AC_Modification.pdf) adds AC coupling
 
 ## Continuous Integration
 Every commit triggers a workflow on
-[GitHub Actions](https://github.com/OpenHantek/OpenHantek6022/actions/workflows/build_check.yml)
+[GitHub Actions](https://github.com/OpenHantek/OpenHantek6022/actions/workflows/build.yml)
 that builds and packages OpenHantek6022 for:
 
 * Linux (`*_amd64.deb`, `*_arm64.deb`, `*.rpm`, `*.tar.gz`)
@@ -128,7 +129,7 @@ The easiest way to get an up-to-date working code base is to clone the code from
 and then build it locally, for this you will need the following software:
 
 * [CMake 3.12+](https://cmake.org/download/)
-* [Qt 6.2+](https://www1.qt.io/download-open-source/)
+* [Qt 6.2+](https://www1.qt.io/download-open-source/) with the Widgets, PrintSupport, Svg and Network modules
 * [FFTW 3+](http://www.fftw.org/) (prebuild files will be downloaded on windows)
 * [libusb-1.0](https://libusb.info/), version >= 1.0.16 (prebuild files will be used on windows)
 * A compiler that supports C++11 - tested with gcc, clang and msvc
@@ -161,8 +162,11 @@ This command will automatically install all dependencies of the program as well.
 Do not use for a permanent installation.  
 Do not report any issues about the `*.tar.gz`!
 * Get macOS packages from [macports](https://www.macports.org/ports.php?by=name&substr=openhantek) - thx [ra1nb0w](https://github.com/ra1nb0w).
+* The macOS app is signed ad hoc, not with an Apple Developer ID, so macOS may call a downloaded copy "damaged".
+  After copying it to *Applications* run `xattr -dr com.apple.quarantine /Applications/OpenHantek.app` once
+  ([#450](https://github.com/OpenHantek/OpenHantek6022/issues/450)).
 * Get [Fedora rpm packages](https://pkgs.org/download/openhantek) - thx [Vascom](https://github.com/Vascom).
-* Download [(untested) builds from last commit(s)](https://github.com/OpenHantek/OpenHantek6022/actions/workflows/build_check.yml). Select the preferred `workflow run` and go to `Artifacts`.
+* Download [(untested) builds from last commit(s)](https://github.com/OpenHantek/OpenHantek6022/actions/workflows/build.yml). Select the preferred `workflow run` and go to `Artifacts`.
 
 ## Run OpenHantek6022
 On a Linux system start the program via the menu entry *OpenHantek (Digital Storage Oscilloscope)* or from a terminal window as `OpenHantek`.
@@ -187,23 +191,16 @@ The oscilloscope has quite a large zero point error. To calibrate the offset qui
 
 The offset correction is now active and is also permanently saved in EEPROM or as an `*.ini` file when switched off.
 
-### OpenGL Support
-OpenHantek6022 uses the *OpenGL* graphics library to display the data. It requires a graphics card that supports
-3D rendering and runs on legacy HW/SW that supports at least *OpenGL* 2.1+ or *OpenGL ES* 1.2+.
-*OpenGL* is selected by default, but if this does not work (i.e. the black scope window shows an error message
-or closes immediately after startup), you can choose the less resource-hungry *OpenGL ES* variant as a fallback
-by starting OpenHantek from the command line as follows: `OpenHantek -e` or `OpenHantek --useGLES`.
+### AI Assistants (MCP)
+OpenHantek6022 can serve the [Model Context Protocol](https://modelcontextprotocol.io), so an assistant such as
+Claude Code can read measurements, waveforms and spectra, change the setup, and switch the view, zoom or place the
+cursors in your window to show you what it found. Turn it on in *Settings › MCP server* and copy the connection
+command from the same page, or start the program with `--mcp <port>`. The server only listens on `127.0.0.1` and
+every request needs the application's access token. See [docs/mcp.md](docs/mcp.md) for the tools it offers.
 
-Especially on Windows, this option may be necessary to use the program.
+<p><img alt="MCP server settings" width="60%" src="docs/images/screenshot_mcp_settings.png"></p>
 
-It has been reported that the MINGW binary build on some Windows systems had problems with the graphical display
-and led to a black screen without traces. In these cases, the switch to the MSVC binary build can help.
-
-Similar [issues](https://github.com/OpenHantek/OpenHantek6022/issues/350) with Linux on ChromeOS (Crostini) can be solved by setting the environment variable `LIBGL_ALWAYS_SOFTWARE=1` when using OpenHantek.
-This could also be a solution for the above MINGW issue, see e.g. [#360](https://github.com/OpenHantek/OpenHantek6022/issues/360)
-and [#388](https://github.com/OpenHantek/OpenHantek6022/issues/388) - not yet confirmed.
-
-The Raspberry Pi build uses OpenGL ES automatically, check also the [graphics driver setup](docs/build.md#raspberrypi).
+The plot is drawn with Qt's QPainter, so OpenGL is no longer required; the former `-e` / `--useGLES` option is gone.
 
 ### USB Access
 USB access for the device is required (unless using demo mode):

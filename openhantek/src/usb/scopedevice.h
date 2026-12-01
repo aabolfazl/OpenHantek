@@ -27,6 +27,8 @@ typedef uint64_t UniqueUSBid;
 /// \return String explaining the error.
 const QString libUsbErrorString( int error );
 
+int configureUsbDevice( libusb_device_handle *handle );
+
 
 /// \brief This class handles the USB communication with an usb device that has
 /// one in and one out endpoint.

@@ -35,8 +35,11 @@ bool UploadFirmware::startUpload( ScopeDevice *scopeDevice ) {
     // Write firmware from resources to temp files
     QFile firmwareRes( QString( ":/firmware/%1-firmware.hex" ).arg( scopeDevice->getModel()->firmwareToken ) );
     auto temp_firmware_path = std::unique_ptr< QTemporaryFile >( QTemporaryFile::createNativeFile( firmwareRes ) );
-    if ( !temp_firmware_path )
+    if ( !temp_firmware_path ) {
+        errorMessage = TR( "Couldn't prepare the firmware file" );
+        libusb_close( handle );
         return false;
+    }
     temp_firmware_path->open();
 
 #ifdef Q_OS_LINUX
@@ -49,6 +52,7 @@ bool UploadFirmware::startUpload( ScopeDevice *scopeDevice ) {
     }
 #endif
 
+    configureUsbDevice( handle );
     // We need to claim the first interface (num=0)
     status = libusb_claim_interface( handle, 0 );
     if ( status != LIBUSB_SUCCESS ) {

@@ -48,7 +48,15 @@ QLabel#docName {
 QLabel#runState {
     color: @ink;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 600;
+}
+
+QLabel#runState[state="ok"] {
+    color: @green;
+}
+
+QLabel#runState[state="alert"] {
+    color: @alert;
 }
 
 QLabel#statusInfo {
@@ -650,14 +658,14 @@ QToolButton::menu-indicator {
 QWidget#segmented {
     background: @wash;
     border: none;
-    border-radius: 14px;
+    border-radius: 9px;
     padding: 2px;
 }
 
 QWidget#segmented QToolButton {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 12px;
+    border-radius: 7px;
     color: @muted;
     font-size: 13px;
     min-height: 24px;

@@ -101,8 +101,6 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     qRegisterMetaType< std::vector< double > >();
     qRegisterMetaType< ChannelID >( "ChannelID" );
 
-    restoreGeometry( dsoSettings->mainWindowGeometry );
-
     instrumentShell =
         new InstrumentShell( scope, &dsoSettings->view, spec, dsoSettings->deviceName, !dsoControl->getDevice()->isRealHW(), this );
     setCentralWidget( instrumentShell );
@@ -372,8 +370,7 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
                                           .arg( QDir::toNativeSeparators( configFileName ) ) );
                 return;
             }
-            restoreGeometry( dsoSettings->mainWindowGeometry );
-            restoreState( dsoSettings->mainWindowState );
+            restoreWindowGeometry();
 
             emit settingsLoaded( &dsoSettings->scope, spec );
 
@@ -465,6 +462,15 @@ MainWindow::MainWindow( HantekDsoControl *dsoControl, DsoSettings *settings, Exp
     instrumentShell->updateChannelChrome();
     setupMenus();
     setupMcp( spec );
+    restoreWindowGeometry();
+}
+
+
+void MainWindow::restoreWindowGeometry() {
+    if ( !restoreGeometry( dsoSettings->mainWindowGeometry ) )
+        return;
+    if ( windowState() & Qt::WindowFullScreen )
+        setWindowState( windowState() & ~Qt::WindowFullScreen );
 }
 
 
@@ -751,8 +757,6 @@ void MainWindow::setMcpEnabled( bool enabled, bool remember ) {
         mcpServer->close();
     if ( remember )
         QSettings().setValue( "mcp/enabled", enabled );
-    if ( enabled )
-        instrumentShell->showMessage( tr( "MCP server listening at %1" ).arg( mcpServer->endpoint() ), 5000 );
 }
 
 

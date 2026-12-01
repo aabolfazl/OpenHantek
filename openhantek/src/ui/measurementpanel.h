@@ -72,7 +72,9 @@ class MeasurementPanel : public QWidget {
     Segmented *gate;
     QMenu *menu;
 
+    QList< int > analysisColumns() const;
     QList< Measurements::Kind > selected;
+    QList< int > extras;
     std::vector< Measurements::Values > latest;
     std::vector< Unit > units;
     std::vector< std::array< Measurements::Statistic, Measurements::KindCount > > statistics;

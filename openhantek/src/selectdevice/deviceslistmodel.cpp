@@ -79,6 +79,36 @@ QVariant DevicesListModel::data( const QModelIndex &index, int role ) const {
     return QVariant();
 }
 
+bool DevicesListModel::retryFailed() {
+    const FindDevices::DeviceList *devices = findDevices->getDevices();
+    bool changed = false;
+    for ( DeviceListEntry &entry : entries ) {
+        if ( entry.canConnect || entry.needFirmware )
+            continue;
+        const auto found = devices->find( entry.id );
+        if ( found == devices->end() )
+            continue;
+        ScopeDevice *device = found->second.get();
+        if ( device->needsFirmware() ) {
+            UploadFirmware upload;
+            entry.needFirmware = upload.startUpload( device );
+            entry.errorMessage = entry.needFirmware ? QString() : upload.getErrorMessage();
+        } else {
+            QString message;
+            entry.canConnect = device->connectDevice( message );
+            entry.errorMessage = message;
+            if ( entry.canConnect )
+                device->disconnectFromDevice();
+        }
+        if ( verboseLevel > 2 )
+            qDebug() << "  DevicesListModel::retryFailed()" << entry.name << entry.getStatus() << entry.errorMessage;
+        changed = true;
+    }
+    if ( changed && !entries.empty() )
+        emit dataChanged( index( 0, 0 ), index( int( entries.size() ) - 1, columnCount( QModelIndex() ) - 1 ) );
+    return changed;
+}
+
 void DevicesListModel::updateDeviceList() {
     beginResetModel();
     entries.clear();

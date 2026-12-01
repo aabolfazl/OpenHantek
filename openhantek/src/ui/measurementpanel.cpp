@@ -30,6 +30,7 @@ static const int HEADER_HEIGHT = 23;
 static const int MAX_STATISTIC_ROWS = 6;
 
 enum StatisticColumn { STAT_NAME = 0, STAT_CURRENT, STAT_MEAN, STAT_MIN, STAT_MAX, STAT_DEVIATION, STAT_COUNT, STAT_COLUMNS };
+enum AnalysisColumn { EXTRA_POWER = 0, EXTRA_THD, EXTRA_NOTE };
 
 
 static double risingMidCrossing( const DataChannel *channel ) {
@@ -184,18 +185,39 @@ void MeasurementPanel::fillMenu() {
 }
 
 
+QList< int > MeasurementPanel::analysisColumns() const {
+    QList< int > columns;
+    if ( scope->analysis.calculateDummyLoad && scope->analysis.dummyLoad > 0 )
+        columns << EXTRA_POWER;
+    if ( scope->analysis.calculateTHD )
+        columns << EXTRA_THD;
+    if ( scope->analysis.showNoteValue )
+        columns << EXTRA_NOTE;
+    return columns;
+}
+
+
 void MeasurementPanel::rebuildTable() {
     const InstrumentTheme &theme = instrumentTheme();
     table->clear();
+    extras = view->measurementStatistics ? QList< int >() : analysisColumns();
     QHeaderView *header = table->horizontalHeader();
     if ( !view->measurementStatistics ) {
         QStringList titles{ tr( "Channel" ) };
         for ( Kind kind : std::as_const( selected ) )
             titles << Measurements::label( kind );
+        for ( int extra : std::as_const( extras ) )
+            titles << ( extra == EXTRA_POWER ? tr( "Power" ) : extra == EXTRA_THD ? tr( "THD" ) : tr( "Note" ) );
         table->setColumnCount( int( titles.size() ) );
         table->setHorizontalHeaderLabels( titles );
-        for ( int column = 1; column < titles.size(); ++column )
+        for ( int column = 1; column <= selected.size(); ++column )
             table->horizontalHeaderItem( column )->setToolTip( Measurements::description( selected[ column - 1 ] ) );
+        for ( int i = 0; i < extras.size(); ++i )
+            table->horizontalHeaderItem( int( selected.size() ) + 1 + i )
+                ->setToolTip( extras[ i ] == EXTRA_POWER
+                                  ? tr( "RMS power into %1 Ω, set in Settings › Analysis" ).arg( scope->analysis.dummyLoad )
+                              : extras[ i ] == EXTRA_THD ? tr( "Total harmonic distortion from the spectrum" )
+                                                         : tr( "Nearest musical note (A = 440 Hz) and its deviation in cent" ) );
         table->setRowCount( int( scope->voltage.size() ) );
         for ( ChannelID channel = 0; channel < scope->voltage.size(); ++channel ) {
             for ( int column = 0; column < table->columnCount(); ++column ) {
@@ -271,6 +293,10 @@ void MeasurementPanel::updateDensity() {
 
 
 void MeasurementPanel::channelUsedChanged() {
+    if ( !view->measurementStatistics && analysisColumns() != extras ) {
+        rebuildTable();
+        return;
+    }
     const InstrumentTheme &theme = instrumentTheme();
     if ( view->measurementStatistics ) {
         QList< QPair< ChannelID, Kind > > expected;
@@ -350,15 +376,31 @@ void MeasurementPanel::accumulate( const std::shared_ptr< PPresult > &analysedDa
 
 void MeasurementPanel::render() {
     if ( !view->measurementStatistics ) {
+        if ( analysisColumns() != extras )
+            rebuildTable();
         for ( ChannelID channel = 0; channel < scope->voltage.size(); ++channel ) {
             const int row = int( channel );
             if ( row >= table->rowCount() )
                 break;
             const bool show = scope->voltage[ channel ].used && lastData;
-            for ( int column = 1; column < table->columnCount(); ++column ) {
+            for ( int column = 1; column <= selected.size() && column < table->columnCount(); ++column ) {
                 const Kind kind = selected[ column - 1 ];
                 table->item( row, column )
                     ->setText( show ? Measurements::format( kind, latest[ channel ][ kind ], units[ channel ] ) : QString() );
+            }
+            const DataChannel *data = show && channel < lastData->channelCount() ? lastData->data( channel ) : nullptr;
+            for ( int i = 0; i < extras.size(); ++i ) {
+                const int column = int( selected.size() ) + 1 + i;
+                if ( column >= table->columnCount() )
+                    break;
+                QString text;
+                if ( data && extras[ i ] == EXTRA_POWER )
+                    text = valueToString( data->rms * data->rms / scope->analysis.dummyLoad, UNIT_WATTS, 3 );
+                else if ( data && extras[ i ] == EXTRA_THD )
+                    text = data->thd > 0 ? QStringLiteral( "%1 %" ).arg( data->thd * 100, 0, 'f', data->thd < 1 ? 1 : 0 ) : tr( "—" );
+                else if ( data && extras[ i ] == EXTRA_NOTE )
+                    text = data->note;
+                table->item( row, column )->setText( text );
             }
         }
         return;

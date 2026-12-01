@@ -505,6 +505,16 @@ void InstrumentShell::updateTriggerSummary() {
 }
 
 
+void InstrumentShell::showRunState( const QString &text, const char *state ) {
+    runState->setText( text );
+    if ( runState->property( "state" ).toString() == QLatin1String( state ) )
+        return;
+    runState->setProperty( "state", QString::fromLatin1( state ) );
+    runState->style()->unpolish( runState );
+    runState->style()->polish( runState );
+}
+
+
 void InstrumentShell::refreshGlyphs() {
     for ( QLabel *part : findChildren< QLabel * >( "glyph" ) ) {
         const QString icon = part->property( "vectorGlyph" ).toString();
@@ -659,12 +669,17 @@ void InstrumentShell::updateChannelChrome() {
         const QString detail = channel >= spec->channels
                                    ? Dso::mathModeString( Dso::getMathMode( scope->voltage[ channel ] ) ) + QStringLiteral( " · " )
                                    : QString();
-        QLabel *chip = label( QStringLiteral( "<span style='color:%1'>●</span>&nbsp;&nbsp;<span style='color:%2;font-weight:600'>%3</span>"
-                                              "&nbsp;&nbsp;%4%5" )
-                                  .arg( theme.channel( channel ).name(), theme.ink.name(), scope->voltage[ channel ].name, detail,
-                                        valueToString( scope->gain( channel ), UNIT_VOLTS, 3 ) + tr( "/div" ) ),
-                              "legendChip" );
+        const bool clipped = isClipped( channel );
+        QString text = QStringLiteral( "<span style='color:%1'>●</span>&nbsp;&nbsp;<span style='color:%2;font-weight:600'>%3</span>"
+                                       "&nbsp;&nbsp;%4%5" )
+                           .arg( theme.channel( channel ).name(), clipped ? theme.alert.name() : theme.ink.name(),
+                                 scope->voltage[ channel ].name, detail,
+                                 valueToString( scope->gain( channel ), UNIT_VOLTS, 3 ) + tr( "/div" ) );
+        if ( clipped )
+            text += QStringLiteral( "&nbsp;&nbsp;<span style='color:%1'>%2</span>" ).arg( theme.alert.name(), tr( "clipped" ) );
+        QLabel *chip = label( text, "legendChip" );
         chip->setTextFormat( Qt::RichText );
+        chip->setToolTip( clipped ? tr( "The input exceeds the range of this V/div setting; choose a larger V/div" ) : QString() );
         legendLayout->addWidget( chip );
     }
     if ( measurements ) {
@@ -685,7 +700,10 @@ void InstrumentShell::setSampling( bool running ) {
     setVectorIcon( runStopButton, running ? "pause" : "play" );
     inspector->setSampling( running );
     measurements->setSampling( running );
-    runState->setText( running ? tr( "Acquiring" ) : tr( "Stopped" ) );
+    if ( running )
+        showRunState( tr( "Acquiring" ), "neutral" );
+    else
+        showRunState( tr( "Stopped" ), "alert" );
 }
 
 
@@ -725,14 +743,25 @@ void InstrumentShell::showNew( std::shared_ptr< PPresult > analysedData ) {
     measurements->showNew( analysedData );
 
     if ( analysedData ) {
+        unsigned clipped = 0;
+        for ( ChannelID channel = 0; channel < analysedData->channelCount() && channel < 32; ++channel )
+            if ( !analysedData->data( channel )->valid )
+                clipped |= 1u << channel;
+        if ( clipped != clippedChannels ) {
+            clippedChannels = clipped;
+            updateChannelChrome();
+        }
         const unsigned samples = unsigned(
             std::min( double( analysedData->sampleCount() ), scope->horizontal.samplerate * scope->horizontal.timebase * 10 ) );
         pointsInfo->setText( valueToString( samples, UNIT_SAMPLES, 3 ) );
         pointsInfo->setToolTip( tr( "%L1 samples per channel on screen" ).arg( samples ) );
-        if ( sampling )
-            runState->setText( analysedData->softwareTriggerTriggered          ? tr( "Triggered" )
-                               : scope->trigger.mode == Dso::TriggerMode::AUTO ? tr( "Auto" )
-                                                                               : tr( "Waiting for trigger" ) );
+        if ( sampling ) {
+            if ( analysedData->softwareTriggerTriggered )
+                showRunState( tr( "Triggered" ), "ok" );
+            else
+                showRunState( scope->trigger.mode == Dso::TriggerMode::AUTO ? tr( "Not triggered" ) : tr( "Waiting for trigger" ),
+                              "alert" );
+        }
     }
     triggerPosition->setText(
         valueToString( ( scope->trigger.position - 0.5 ) * scope->horizontal.timebase * DIVS_TIME, UNIT_SECONDS, 3 ) );

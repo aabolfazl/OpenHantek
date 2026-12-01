@@ -209,6 +209,8 @@ std::unique_ptr< ScopeDevice > SelectSupportedDevice::showSelectDeviceModal( lib
         if ( findDevices->updateDeviceList() ) {
             model->updateDeviceList();
             selectRow( previous );
+        } else {
+            model->retryFailed();
         }
         mostDevicesSeen = std::max( mostDevicesSeen, model->rowCount( QModelIndex() ) );
         refreshStatus();
